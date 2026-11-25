@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	"github.com/openeverest/openeverest/v2/contract"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -101,7 +102,7 @@ func TestEnsureAIGatewayKey(t *testing.T) {
 		created.Labels[aiGatewayKeyOwnerNameLabel] != "llama" ||
 		created.Labels[managedByLabel] != "everest" ||
 		created.Labels["app.kubernetes.io/instance"] != "llama" ||
-		created.Labels[controller.ProviderLabel] != common.ProviderName ||
+		created.Labels[contract.ProviderLabel] != common.ProviderName ||
 		created.Annotations[aiGatewayModelsAnnotation] != "ns/llama" {
 		t.Fatalf("key metadata = %v / %v", created.Labels, created.Annotations)
 	}
