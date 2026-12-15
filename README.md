@@ -1360,6 +1360,22 @@ and code generation are documented once for all providers in
 > local `replace`). The accompanying alignment directives pin `controller-runtime` and
 > `k8s.io` versions to match KServe's (KEDA v2.18 compatibility).
 
+### Releasing
+
+The release lives in the chart's `appVersion` and is stamped into the generated provider spec,
+so it is committed before tagging, never rewritten by CI:
+
+1. For a new minor, make `X.Y.x` the current series in `compatibility.json`
+   (`currentProviderSeries`, `current.providerSeries` and a `releases` row on top); CI checks
+   that the chart version belongs to it.
+2. `make bump VERSION=X.Y.Z` — sets `version` and `appVersion` in `Chart.yaml` and regenerates.
+3. Commit the result through a pull request and merge it.
+4. Tag that commit `vX.Y.Z` and push the tag; the release workflow builds the images and the chart.
+
+A pre-release (`vX.Y.Z-rc1`) needs its own bump commit too. The release workflow runs
+`go tool provider-sdk verify --release --version X.Y.Z` before building anything and fails
+when the tagged commit is not stamped with the tag's version.
+
 ### Layout
 
 | Path | Purpose |
