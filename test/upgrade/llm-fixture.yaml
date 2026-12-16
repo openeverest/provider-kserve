@@ -43,3 +43,13 @@ spec:
                   path: /
                   port: 8000
                 periodSeconds: 2
+              livenessProbe:
+                httpGet:
+                  path: /
+                  port: 8000
+                periodSeconds: 5
+              startupProbe:
+                httpGet:
+                  path: /
+                  port: 8000
+                periodSeconds: 2
