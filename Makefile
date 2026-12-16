@@ -98,19 +98,30 @@ sync-dashboards: ## Copy Grafana dashboard JSON from docs/ into the Helm chart.
 	@cp docs/dashboards/vllm.json docs/dashboards/gateway.json $(CHART_DIR)/files/dashboards/
 	@echo "Done."
 
+.PHONY: compatibility-doc
+compatibility-doc: ## Render docs/compatibility.md from compatibility.json.
+	@tmp=$$(mktemp); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	go run ./hack/compatibility -render > "$$tmp" && \
+	mv "$$tmp" docs/compatibility.md
+
+.PHONY: verify-compatibility
+verify-compatibility: ## Verify compatibility.json against repository dependency pins.
+	go run ./hack/compatibility
+
 .PHONY: generate
-generate: manifests helm-sync-rbac sync-kserve-objects sync-dashboards ## Run all code generation (RBAC + Helm sync + LLM presets + dashboards + provider spec from definition/).
+generate: manifests helm-sync-rbac sync-kserve-objects sync-dashboards compatibility-doc ## Run all code generation (RBAC + Helm sync + LLM presets + dashboards + provider spec + compatibility docs).
 	go generate ./...
 	@echo "All generation complete."
 
 .PHONY: verify
-verify: ## Verify that generated files are up-to-date (for CI).
+verify: verify-compatibility ## Verify compatibility and generated files are up-to-date (for CI).
 	@$(MAKE) generate
-	@if git diff --quiet -- config/ $(CHART_DIR)/generated/ $(CHART_DIR)/files/; then \
+	@if git diff --quiet -- config/ $(CHART_DIR)/generated/ $(CHART_DIR)/files/ docs/compatibility.md; then \
 		echo "Generated files are up-to-date."; \
 	else \
 		echo "ERROR: Generated files are out of date. Run 'make generate' and commit the changes."; \
-		git diff -- config/ $(CHART_DIR)/generated/ $(CHART_DIR)/files/; \
+		git diff -- config/ $(CHART_DIR)/generated/ $(CHART_DIR)/files/ docs/compatibility.md; \
 		exit 1; \
 	fi
 
