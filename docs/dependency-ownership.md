@@ -3,10 +3,11 @@
 This document defines who installs, upgrades, shares, and removes each
 cluster-wide dependency used by `provider-kserve`.
 
-Version pins are in [compatibility.md](compatibility.md). The current chart
-implements the defaults described below, but it does **not** yet preflight every
-ownership conflict. M1.1 will turn this document's conflict policy into a
-blocking install and upgrade check.
+Version pins are in [compatibility.md](compatibility.md). The chart preflight
+enforces the cluster-level conflict and version checks described below before
+the CRD mutation hook runs. Feature-specific prerequisites that depend on an
+`Instance` (for example, KEDA or multi-node selection) still require runtime
+validation.
 
 ## Principles
 
@@ -137,8 +138,8 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
   already installed.
 - **Current behavior:** a simultaneous install can race cert-manager webhook
   readiness during the KServe resource install.
-- **Preflight requirement:** detect an existing cert-manager API and controller;
-  compare the installed version to the compatibility matrix.
+- **Preflight:** detects an existing cert-manager API/controller and compares
+  the installed image version to the compatibility matrix.
 
 ### KServe CRDs and controllers
 
@@ -153,8 +154,9 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
 - **Current behavior:** the CRD hook uses server-side apply with
   `--force-conflicts`; it does not yet prove that the installed CRD conversion
   and storage versions are compatible.
-- **Preflight requirement:** block a chart-owned install if another KServe
-  controller is active or if the CRD version cannot be upgraded safely.
+- **Preflight:** blocks a chart-owned install when another KServe controller is
+  active or a CRD is not owned by the provider's KServe field manager. External
+  mode requires the supported controller images and all KServe CRDs.
 
 ### Envoy Gateway and Gateway API
 
@@ -164,8 +166,8 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
 - **Policy:** if Envoy Gateway already exists, disable the provider
   `envoy-gateway` subchart and configure the external controller with the
   extension-manager contract in `values.yaml`.
-- **Preflight requirement:** verify the Gateway API and Envoy Gateway CRDs and
-  controller capabilities before enabling `aiGateway.enabled`.
+- **Preflight:** verifies the Gateway API/Envoy Gateway CRDs and external
+  controller image before enabling `aiGateway.enabled`.
 
 ### Envoy AI Gateway
 
@@ -174,24 +176,24 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
 - **Policy:** if it is external, disable `envoy-ai-gateway.enabled`; keep
   `aiGateway.enabled=true` only to make the provider render routes and
   credentials for the configured Gateway.
-- **Preflight requirement:** verify the `AIGatewayRoute`, `AIServiceBackend`,
-  and expected policy APIs.
+- **Preflight:** verifies the `AIGatewayRoute`, `AIServiceBackend`, and expected
+  policy APIs when the controller is external.
 
 ### LWS
 
 - **Sharing:** supported through a single external or provider-bundled
   installation. Its webhook configurations and controller are cluster-wide.
 - **Policy:** keep `lws.enabled=false` when the cluster already has LWS.
-- **Preflight requirement:** validate the LWS version before accepting
-  multi-node Instance parameters.
+- **Preflight:** blocks a second LWS controller when the chart manages LWS.
+  Instance-level validation of `workerCount` is a separate follow-up.
 
 ### KEDA and Prometheus Adapter
 
 - **Sharing:** platform-owned and shared.
 - **Policy:** the provider does not install them. Selecting the corresponding
   actuator does not make their absence valid.
-- **Preflight requirement:** validate CRDs, controller availability, and metric
-  reachability before reporting the scaling setup as usable.
+- **Follow-up:** validate actuator CRDs, controller availability, and metric
+  reachability when an Instance selects autoscaling.
 
 ## Lifecycle and uninstall
 
@@ -220,8 +222,7 @@ The current provider-managed upgrade performs:
 4. a post-upgrade shared-object hook.
 
 This ordering is deterministic, but it is not yet a supported compatibility or
-rollback guarantee. M1.1 adds version preflight and M1.4 adds upgrade/rollback
-E2E evidence.
+rollback guarantee. M1.4 will add upgrade/rollback E2E evidence.
 
 ### Uninstall ordering
 
@@ -245,24 +246,27 @@ After uninstall:
 Do not interpret uninstall retention as a backup or rollback mechanism. Backup,
 restore, and cross-version recovery are separate contracts.
 
-## Required preflight checks
+## Preflight coverage
 
-M1.1 will consume the compatibility matrix and enforce these checks:
+The chart's read-only preflight hook consumes the compatibility matrix and
+enforces these checks:
 
 | Check | Blocking condition |
 |---|---|
 | Kubernetes | outside the documented minimum/maximum |
-| OpenEverest APIs | installed CRD/controller version is not the exact supported core line |
-| KServe CRDs | missing, incompatible, or on an unsupported upgrade path |
+| OpenEverest APIs/images | required CRDs or a supported controller image are missing |
+| KServe CRDs | missing in external mode or already owned by another manager in provider-managed mode |
 | KServe controllers | second controller installation or incompatible version |
-| KServe shared objects | platform/provider ownership conflict |
 | cert-manager | missing CRDs/webhook when KServe controllers need certificates |
 | Gateway API | AI Gateway enabled without the required API version/features |
-| Envoy Gateway | AI Gateway enabled with a second controller or missing extension-manager config |
+| Envoy Gateway | AI Gateway enabled with a second controller, unsupported image, or missing Gateway API |
 | Envoy AI Gateway | required route/backend/policy APIs missing |
-| LWS | multi-node requested without a compatible single LWS owner |
-| KEDA/HPA | autoscaling requested without the selected actuator and metric source |
-| Air-gapped mode | registry-backed CRD hooks enabled while the registry is unavailable or not mirrored |
+| LWS | bundled controller collides with another LWS controller |
+| Provider catalog | an existing Instance cannot be represented by the target Provider spec |
+
+KEDA/HPA reachability, LWS selection on an individual Instance, and actual
+air-gap registry reachability are follow-up runtime/installation checks rather
+than claims made by the current hook.
 
 Errors must name the detected resource/version, required version, ownership
 choice, and remediation. Warnings should be reserved for choices that can run

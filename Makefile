@@ -98,6 +98,10 @@ sync-dashboards: ## Copy Grafana dashboard JSON from docs/ into the Helm chart.
 	@cp docs/dashboards/vllm.json docs/dashboards/gateway.json $(CHART_DIR)/files/dashboards/
 	@echo "Done."
 
+.PHONY: sync-compatibility
+sync-compatibility: ## Copy the compatibility matrix into the Helm chart for preflight.
+	@cp compatibility.json $(CHART_DIR)/files/compatibility.json
+
 .PHONY: compatibility-doc
 compatibility-doc: ## Render docs/compatibility.md from compatibility.json.
 	@tmp=$$(mktemp); \
@@ -110,7 +114,7 @@ verify-compatibility: ## Verify compatibility.json against repository dependency
 	go run ./hack/compatibility
 
 .PHONY: generate
-generate: manifests helm-sync-rbac sync-kserve-objects sync-dashboards compatibility-doc ## Run all code generation (RBAC + Helm sync + LLM presets + dashboards + provider spec + compatibility docs).
+generate: manifests helm-sync-rbac sync-kserve-objects sync-dashboards sync-compatibility compatibility-doc ## Run all code generation (RBAC + Helm sync + LLM presets + dashboards + provider spec + compatibility docs).
 	go generate ./...
 	@echo "All generation complete."
 

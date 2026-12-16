@@ -117,6 +117,15 @@ install takes 2–3 minutes: hook Jobs fetch the KServe CRDs from `ghcr.io` and 
 objects once the controllers serve their webhooks, so the cluster needs egress to `ghcr.io`
 (see [KServe CRDs](#kserve-crds)).
 
+Before any install or upgrade hook mutates the cluster, a read-only preflight
+Job validates the Kubernetes version, OpenEverest APIs/images, KServe
+CRD/controller ownership, cert-manager, and enabled Envoy/LWS dependencies
+against the [compatibility matrix](docs/compatibility.md). It also checks every
+existing `Instance` against the target generated Provider spec. A blocking
+result aborts Helm before the KServe CRD hook runs. Keep
+`preflight.enabled=true` for supported installations; disabling it bypasses
+both compatibility and upgrade-path checks.
+
 <details>
 <summary>Install from a checkout (development)</summary>
 
