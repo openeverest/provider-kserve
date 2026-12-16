@@ -194,7 +194,13 @@ test-upgrade: helm-deps ## Upgrade the released chart to the current chart witho
 
 .PHONY: test-e2e
 test-e2e: ## Run the e2e tests (chainsaw). Slow: real models, real serving.
-	. ./test/vars.sh && chainsaw test --config ./test/e2e/.chainsaw.yaml ./test/e2e
+	. ./test/vars.sh && \
+		chainsaw test --config ./test/e2e/.chainsaw.yaml \
+			--exclude-test-regex '^llm-cpu$$' \
+			--report-name chainsaw-report-e2e-predictors ./test/e2e
+	. ./test/vars.sh && \
+		chainsaw test --config ./test/e2e/.chainsaw.yaml \
+			--report-name chainsaw-report-e2e-llm-cpu ./test/e2e/llm-cpu
 
 ##@ Local Development Cluster
 
