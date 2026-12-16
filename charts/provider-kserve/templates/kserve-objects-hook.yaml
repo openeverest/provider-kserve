@@ -124,7 +124,7 @@ spec:
                 kubectl -n "${NAMESPACE}" rollout status "deploy/${d}" --timeout=600s
               done
               for attempt in $(seq 1 30); do
-                if kubectl apply --server-side --force-conflicts --field-manager=provider-kserve \
+                if kubectl apply --server-side --field-manager=provider-kserve \
                     -f /objects/objects.yaml; then
                   exit 0
                 fi

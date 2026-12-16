@@ -20,6 +20,7 @@ data:
     {{- dict
       "releaseName" .Release.Name
       "releaseNamespace" .Release.Namespace
+      "isUpgrade" .Release.IsUpgrade
       "manageKServeCRDs" .Values.kserveCRDs.install
       "manageInferenceServiceController" .Values.kserveResources.enabled
       "manageLLMInferenceServiceController" .Values.kserveLlmisvcResources.enabled

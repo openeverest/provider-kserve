@@ -2,6 +2,8 @@ package clusterpreflight
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -111,6 +113,36 @@ func TestCheckRequiresExternalAIGatewayPrerequisites(t *testing.T) {
 	assertIssue(t, issues, "Envoy AI Gateway CRD aigatewayroutes.aigateway.envoyproxy.io is missing")
 }
 
+func TestCheckAllowsFreshManagedOptionalDependencies(t *testing.T) {
+	options := managedOptions()
+	options.AIGatewayEnabled = true
+	options.ManageEnvoyGateway = true
+	options.ManageAIGateway = true
+	options.ManageLWS = true
+	cl := fakeClient(t, requiredPrerequisites()...)
+	issues, err := Check(context.Background(), cl, staticDiscovery{major: "1", minor: "34"}, testMatrix(), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNoErrors(t, issues)
+}
+
+func TestCheckRequiresOptionalCRDsBeforeUpgrade(t *testing.T) {
+	options := managedOptions()
+	options.IsUpgrade = true
+	options.AIGatewayEnabled = true
+	options.ManageEnvoyGateway = true
+	options.ManageAIGateway = true
+	options.ManageLWS = true
+	cl := fakeClient(t, requiredPrerequisites()...)
+	issues, err := Check(context.Background(), cl, staticDiscovery{major: "1", minor: "34"}, testMatrix(), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertIssue(t, issues, "Envoy Gateway CRD gateways.gateway.networking.k8s.io is missing")
+	assertIssue(t, issues, "LWS CRD leaderworkersets.leaderworkerset.x-k8s.io is missing")
+}
+
 func TestCheckBlocksForeignCertManagerWhenBundled(t *testing.T) {
 	objects := requiredPrerequisites()
 	options := managedOptions()
@@ -132,6 +164,22 @@ func TestImageVersion(t *testing.T) {
 	for input, want := range tests {
 		if got := imageVersion(input); got != want {
 			t.Errorf("imageVersion(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestProviderHooksDoNotForceOwnership(t *testing.T) {
+	root := filepath.Join("..", "..")
+	for _, path := range []string{
+		"charts/provider-kserve/templates/kserve-crds-hook.yaml",
+		"charts/provider-kserve/templates/kserve-objects-hook.yaml",
+	} {
+		data, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "--force-conflicts") {
+			t.Errorf("%s force-adopts another server-side apply manager", path)
 		}
 	}
 }

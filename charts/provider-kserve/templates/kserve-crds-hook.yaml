@@ -131,7 +131,7 @@ spec:
               for chart in {{ join " " .Values.kserveCRDs.charts }}; do
                 echo "Applying ${REGISTRY}/${chart}:${VERSION}"
                 fetch "${chart}"
-                applied="${applied} $(kubectl apply --server-side --force-conflicts --field-manager=provider-kserve-crds -o name -f "/tmp/${chart}.yaml")"
+                applied="${applied} $(kubectl apply --server-side --field-manager=provider-kserve-crds -o name -f "/tmp/${chart}.yaml")"
               done
               kubectl wait --for=condition=Established --timeout=120s ${applied}
           resources:
