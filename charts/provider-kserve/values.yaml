@@ -451,6 +451,10 @@ kserveCRDs:
   charts:
     - kserve-crd
     - kserve-llmisvc-crd
+  # -- Resource chart from which the Gateway Inference Extension CRDs are
+  # extracted. Keeping these CRDs outside a controller Helm release prevents
+  # provider uninstall from deleting shared serving APIs.
+  gieResourceChart: kserve-llmisvc-resources
   # -- CRD chart version; empty uses the bundled kserve-resources chart version
   version: ""
 
@@ -504,6 +508,9 @@ kserveLlmisvcResources:
     # kserveResources but keep this controller, set this to `true` so the
     # shared ConfigMap and self-signed Issuer are created here instead.
     createSharedResources: false
+    # GIE CRDs are applied by the provider CRD hook and retained on uninstall.
+    llmisvc:
+      createGIECRDs: false
     controller:
       deploymentMode: Standard
 

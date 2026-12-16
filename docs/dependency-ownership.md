@@ -119,7 +119,7 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
 | Dependency/resource | Scope | Default owner | External ownership allowed? | Upgrade owner | Uninstall behavior |
 |---|---|---|---|---|---|
 | OpenEverest core CRDs/controller | cluster + release namespaces | OpenEverest chart/platform | yes; required | OpenEverest owner | never removed by provider uninstall |
-| KServe `InferenceService` and `LLMInferenceService` CRDs | cluster | provider KServe CRD hook | yes | hook owner or platform | retained |
+| KServe, Gateway Inference Extension, and llm-d serving CRDs | cluster | provider KServe CRD hook | yes | hook owner or platform | retained |
 | KServe controllers/webhooks | cluster | provider chart subcharts | yes | same owner as controller Helm releases | bundled controllers are removed; external controllers remain |
 | KServe `ClusterServingRuntime` and `ClusterStorageContainer` | cluster | provider object hook | yes | provider or platform, never both | currently retained by uninstall |
 | KServe `LLMInferenceServiceConfig` presets | release namespace | provider object hook | yes | provider or platform | removed by cleanup only when no `LLMInferenceService` still uses them |
@@ -158,8 +158,11 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
   presets.
 - **Current behavior:** the CRD hook uses server-side apply with the
   `provider-kserve-crds` field manager and fails on conflicts instead of
-  force-adopting another manager's fields. The shared serving-object hook uses
-  client-side apply because KServe's webhook owns/defaults fields inside the
+  force-adopting another manager's fields. It extracts the Gateway Inference
+  Extension and llm-d CRDs from KServe's controller resources chart and marks
+  them as retained because they are shared APIs, not controller-owned
+  resources. The shared serving-object hook uses client-side apply because
+  KServe's webhook owns/defaults fields inside the
   `LLMInferenceServiceConfig` catalog.
 - **Preflight:** blocks a chart-owned install when another KServe controller is
   active or a CRD is not owned by the provider's KServe field manager. External

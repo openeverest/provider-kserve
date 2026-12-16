@@ -1270,6 +1270,10 @@ KServe's own `kserve-crd` and `kserve-llmisvc-crd` charts from `kserveCRDs.regis
 [`Chart.yaml`](charts/provider-kserve/Chart.yaml)) and server-side applies them, on every
 install and upgrade.
 
+The hook also extracts the Gateway Inference Extension and llm-d CRDs from KServe's
+`kserve-llmisvc-resources` chart. These carry `helm.sh/resource-policy: keep` so uninstalling
+the provider does not remove shared serving APIs.
+
 Why not inside the chart: together with the bundled controllers and gateways they push the
 Helm release past Kubernetes' 1 MiB Secret limit, and Helm never upgrades CRDs from a chart's
 `crds/` directory. Applied by the hook, they upgrade with every `helm upgrade` and stay in place

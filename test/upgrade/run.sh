@@ -67,6 +67,8 @@ snapshot_crds() {
     jq -S '[.items[] |
       select(.spec.group == "serving.kserve.io" or
         .spec.group == "inference.networking.k8s.io" or
+        .spec.group == "inference.networking.x-k8s.io" or
+        .spec.group == "llm-d.ai" or
         .metadata.name == "instances.core.openeverest.io") |
       {name: .metadata.name, uid: .metadata.uid}] | sort_by(.name)'
 }

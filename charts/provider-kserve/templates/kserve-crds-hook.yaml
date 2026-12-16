@@ -133,6 +133,25 @@ spec:
                 fetch "${chart}"
                 applied="${applied} $(kubectl apply --server-side --field-manager=provider-kserve-crds -o name -f "/tmp/${chart}.yaml")"
               done
+              {{ if and .Values.kserveLlmisvcResources.enabled .Values.kserveCRDs.gieResourceChart }}
+              # The KServe LLM resource chart renders Gateway Inference
+              # Extension CRDs as regular Helm resources. Extract and own the
+              # CRDs here so controller uninstall cannot remove shared APIs.
+              gie_chart={{ .Values.kserveCRDs.gieResourceChart | quote }}
+              echo "Applying GIE CRDs from ${REGISTRY}/${gie_chart}:${VERSION}"
+              fetch "${gie_chart}"
+              awk 'BEGIN { RS="---" } /kind: CustomResourceDefinition/ { print "---" $0 }' \
+                "/tmp/${gie_chart}.yaml" > /tmp/kserve-gie-crds.yaml
+              test -s /tmp/kserve-gie-crds.yaml
+              applied="${applied} $(kubectl apply --server-side --field-manager=provider-kserve-crds -o name -f /tmp/kserve-gie-crds.yaml)"
+              kubectl annotate --overwrite -f /tmp/kserve-gie-crds.yaml \
+                helm.sh/resource-policy=keep
+              kubectl label --overwrite -f /tmp/kserve-gie-crds.yaml \
+                app.kubernetes.io/managed-by=Helm \
+                app.kubernetes.io/name={{ include "provider-kserve.name" . }} \
+                app.kubernetes.io/instance={{ .Release.Name }} \
+                core.openeverest.io/provider={{ .Values.provider.name }}
+              {{ end }}
               kubectl wait --for=condition=Established --timeout=120s ${applied}
           resources:
             requests:
