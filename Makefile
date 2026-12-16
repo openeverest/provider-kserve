@@ -208,7 +208,13 @@ helm-install-crds: ## Install/upgrade platform-owned KServe and GIE CRDs at the 
 		"$$rendered" > "$$rendered.crds"; \
 	test -s "$$rendered.crds"; \
 	kubectl apply --server-side --field-manager=provider-kserve-crds -f "$$rendered.crds"; \
-	kubectl wait --for=condition=Established --timeout=120s -f "$$rendered.crds"
+	for crd in $$(awk '/^  name:/ { print $$2 }' "$$rendered.crds"); do \
+		for attempt in $$(seq 1 60); do \
+			kubectl get crd "$$crd" >/dev/null 2>&1 && break; \
+			sleep 2; \
+		done; \
+		kubectl get crd "$$crd" >/dev/null; \
+	done
 
 .PHONY: helm-install
 helm-install: helm-deps ## Install the provider using Helm.
