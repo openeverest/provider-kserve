@@ -82,7 +82,8 @@ jobs:
           kubectl get instances,inferenceservices,deployments,pods -A -o wide || true
           kubectl get events -A --sort-by='.lastTimestamp' || true
           kubectl logs -l app.kubernetes.io/name=provider-kserve --tail=200 --all-containers || true
-          kubectl logs -l app.kubernetes.io/component=preflight -A --tail=200 --all-containers || true
+          kubectl logs -l app.kubernetes.io/component=preflight --tail=200 --all-containers -n default || true
+          kubectl logs -l app.kubernetes.io/component=kserve-objects --tail=200 --all-containers -n default || true
           kubectl logs job/provider-kserve-kserve-crds -n default --tail=200 --all-containers || true
           helm list -A -a || true
 
