@@ -307,6 +307,7 @@ if install_cert_manager:
 
 provider_flags = [
     '--create-namespace',
+    '--timeout', '15m',
     '--set', 'image.pullPolicy=IfNotPresent',
     '--set', 'securityContext.readOnlyRootFilesystem=false',
     # cert-manager is installed as its own release above.
