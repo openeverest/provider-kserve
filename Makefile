@@ -157,6 +157,12 @@ KSERVE_CRD_CHARTS ?= kserve-crd kserve-llmisvc-crd
 helm-deps: ## Download/update Helm chart dependencies.
 	helm repo add jetstack https://charts.jetstack.io >/dev/null 2>&1 || true
 	helm repo update jetstack >/dev/null 2>&1 || true
+	@rm -rf \
+		$(CHART_DIR)/charts/cert-manager \
+		$(CHART_DIR)/charts/gateway-helm \
+		$(CHART_DIR)/charts/ai-gateway-crds-helm \
+		$(CHART_DIR)/charts/ai-gateway-helm \
+		$(CHART_DIR)/charts/lws
 	@attempt=1; \
 	while true; do \
 		helm dependency update $(CHART_DIR) && exit 0; \
@@ -165,6 +171,27 @@ helm-deps: ## Download/update Helm chart dependencies.
 		sleep $$((attempt * 10)); \
 		attempt=$$((attempt + 1)); \
 	done
+
+.PHONY: helm-deps-required
+helm-deps-required: ## Download only the KServe subcharts enabled by the default test chart.
+	@mkdir -p $(CHART_DIR)/charts; \
+	version=$$(jq -r '.current.kserve.chart' compatibility.json); \
+	for chart in kserve-resources kserve-llmisvc-resources; do \
+		helm pull "oci://ghcr.io/kserve/charts/$$chart" --version "$$version" \
+			--destination $(CHART_DIR)/charts; \
+	done; \
+	placeholder() { \
+		name="$$1"; version="$$2"; dir="$(CHART_DIR)/charts/$$name"; \
+		[ -f "$$dir-$$version.tgz" ] || [ -d "$$dir" ] || { \
+			mkdir -p "$$dir/templates"; \
+			printf 'apiVersion: v2\nname: %s\nversion: %s\n' "$$name" "$$version" > "$$dir/Chart.yaml"; \
+		}; \
+	}; \
+	placeholder cert-manager v1.16.2; \
+	placeholder gateway-helm v1.9.2; \
+	placeholder ai-gateway-crds-helm v1.2.0; \
+	placeholder ai-gateway-helm v1.2.0; \
+	placeholder lws v0.8.0
 
 .PHONY: helm-install-crds
 helm-install-crds: yq ## Install/upgrade the KServe CRD charts as their own releases, at the pinned version.
@@ -196,7 +223,7 @@ test-reconcile: ## Run the fast reconcile tests (chainsaw) against a running clu
 	. ./test/vars.sh && chainsaw test --config ./test/reconcile/.chainsaw.yaml ./test/reconcile
 
 .PHONY: test-upgrade
-test-upgrade: helm-deps ## Upgrade the released chart to the current chart without changing workloads.
+test-upgrade: helm-deps-required ## Upgrade the released chart to the current chart without changing workloads.
 	@UPGRADE_BASELINE_VERSION="$(UPGRADE_BASELINE_VERSION)" ./test/upgrade/run.sh
 
 .PHONY: test-e2e-predictors

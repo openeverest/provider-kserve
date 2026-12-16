@@ -63,6 +63,7 @@ enable_seaweedfs = str2bool(os.getenv('ENABLE_SEAWEEDFS', 'false'))
 # Whether to install Envoy AI Gateway and deploy the small CPU test Instance
 # from dev/resources/ai-gateway-llm.yaml.
 enable_ai_gateway = str2bool(os.getenv('ENABLE_AI_GATEWAY', 'false'))
+helm_deps_target = 'helm-deps' if enable_ai_gateway else 'helm-deps-required'
 
 # Whether to install kube-prometheus-stack (Prometheus + Grafana) and provision
 # the vLLM Grafana dashboard so model metrics are visible end-to-end.
@@ -271,7 +272,7 @@ if install_cert_manager:
 # them into charts/ before the chart is installed.
 local_resource(
     'provider-helm-deps',
-    'make -C {0} helm-deps'.format(provider_dir),
+    'make -C {0} {1}'.format(provider_dir, helm_deps_target),
     deps=['{0}/charts/provider-kserve/Chart.yaml'.format(provider_dir)],
     labels=['provider'],
 )
