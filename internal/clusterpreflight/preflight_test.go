@@ -157,9 +157,7 @@ func crd(name, manager string) *unstructured.Unstructured {
 		Operation:  metav1.ManagedFieldsOperationApply,
 		APIVersion: "apiextensions.k8s.io/v1",
 		FieldsType: "FieldsV1",
-		FieldsV1: &metav1.FieldsV1{
-			Raw: []byte(`{"f:metadata":{}}`),
-		},
+		FieldsV1:   metav1.NewFieldsV1(`{"f:metadata":{}}`),
 	}})
 	return object
 }

@@ -143,13 +143,13 @@ func WriteReport(w io.Writer, issues []Issue) {
 		} else {
 			warnings++
 		}
-		fmt.Fprintf(w, "%s: %s\n", marker, issue.Message)
+		_, _ = fmt.Fprintf(w, "%s: %s\n", marker, issue.Message)
 	}
 	if errors > 0 {
-		fmt.Fprintf(w, "Result: BLOCKED (%d error(s), %d warning(s)); Helm will apply no chart changes.\n", errors, warnings)
+		_, _ = fmt.Fprintf(w, "Result: BLOCKED (%d error(s), %d warning(s)); Helm will apply no chart changes.\n", errors, warnings)
 		return
 	}
-	fmt.Fprintf(w, "Result: OK (%d warning(s)); chart installation may proceed.\n", warnings)
+	_, _ = fmt.Fprintf(w, "Result: OK (%d warning(s)); chart installation may proceed.\n", warnings)
 }
 
 func clientScheme() *runtime.Scheme {
