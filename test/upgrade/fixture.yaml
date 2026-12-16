@@ -19,6 +19,12 @@ spec:
         limits:
           memory: 256Mi
       parameters:
-        image: registry.k8s.io/echoserver:1.10
+        image: python:3.12-alpine
+        command:
+          - python
+        args:
+          - -m
+          - http.server
+          - "8080"
         port: 8080
         healthPath: /
