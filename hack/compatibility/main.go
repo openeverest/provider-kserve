@@ -362,6 +362,8 @@ func renderMarkdown(matrix compatibilityMatrix) string {
 	b.WriteString("<!-- This file is generated from compatibility.json. Do not edit directly. -->\n\n")
 	b.WriteString("> [!WARNING]\n")
 	b.WriteString("> This provider is **" + matrix.Status + "**. " + matrix.SupportPolicy.Summary + "\n\n")
+	b.WriteString("This document defines version compatibility. See [dependency ownership and installation modes](dependency-ownership.md) " +
+		"for controller sharing, upgrade ownership, uninstall behavior, and air-gapped delivery.\n\n")
 
 	b.WriteString("## Current baseline\n\n")
 	b.WriteString("| Component | Version or range | Status |\n")
