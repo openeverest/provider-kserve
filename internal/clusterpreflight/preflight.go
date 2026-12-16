@@ -37,6 +37,7 @@ type Issue struct {
 type Options struct {
 	ReleaseName                         string `json:"releaseName"`
 	ReleaseNamespace                    string `json:"releaseNamespace"`
+	IsUpgrade                           bool   `json:"isUpgrade"`
 	ManageKServeCRDs                    bool   `json:"manageKServeCRDs"`
 	ManageInferenceServiceController    bool   `json:"manageInferenceServiceController"`
 	ManageLLMInferenceServiceController bool   `json:"manageLLMInferenceServiceController"`
@@ -291,6 +292,11 @@ func checkCertManager(env environment, matrix Matrix, options Options) []Issue {
 	controllerNames := []string{"cert-manager", "cert-manager-cainjector", "cert-manager-webhook"}
 	var issues []Issue
 	if options.ManageCertManager {
+		if options.IsUpgrade {
+			for _, name := range crdNames {
+				issues = append(issues, requireCRD(env, name, "cert-manager")...)
+			}
+		}
 		issues = append(issues, checkManagedDeployments(
 			env, controllerNames, dependencyVersion(matrix, "cert-manager"), true, options,
 		)...)
@@ -353,7 +359,7 @@ func checkAIGateway(env environment, matrix Matrix, options Options) []Issue {
 		env, []string{"ai-gateway-controller"}, aiGatewayVersion, options.ManageAIGateway, options,
 	)...)
 
-	if !options.ManageEnvoyGateway {
+	if !options.ManageEnvoyGateway || options.IsUpgrade {
 		for _, name := range gatewayCRDs {
 			issues = append(issues, requireCRD(env, name, "Envoy Gateway")...)
 		}
@@ -370,9 +376,13 @@ func checkLWS(env environment, matrix Matrix, options Options) []Issue {
 	if !options.ManageLWS {
 		return nil
 	}
-	return checkManagedDeployments(
+	issues := checkManagedDeployments(
 		env, []string{"lws-controller-manager"}, dependencyVersion(matrix, "lws"), true, options,
 	)
+	if options.IsUpgrade {
+		issues = append(issues, requireCRD(env, "leaderworkersets.leaderworkerset.x-k8s.io", "LWS")...)
+	}
+	return issues
 }
 
 func checkCRDOwnership(env environment, name, fieldManager string, managed bool) []Issue {

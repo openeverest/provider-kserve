@@ -9,6 +9,9 @@ the CRD mutation hook runs. Feature-specific prerequisites that depend on an
 `Instance` (for example, KEDA or multi-node selection) still require runtime
 validation.
 
+The durable ownership decision and rejected alternatives are recorded in
+[ADR 0001](adr/0001-kserve-resource-ownership.md).
+
 ## Principles
 
 1. There must be exactly one active installer/controller for every cluster-wide
@@ -22,6 +25,8 @@ validation.
 6. CRD and controller upgrades require a compatibility check before mutation.
 7. Air-gapped and GitOps installations must not depend on hook Jobs fetching
    charts from a public registry.
+8. The provider never force-adopts fields owned by another server-side apply
+   manager. A manager conflict is a blocking condition, not a takeover request.
 
 ## Supported installation modes
 
@@ -151,9 +156,9 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
 - **Shared-object policy:** choose either the provider object hook or the
   platform for `ClusterServingRuntime`s, `ClusterStorageContainer`s, and LLM
   presets.
-- **Current behavior:** the CRD hook uses server-side apply with
-  `--force-conflicts`; it does not yet prove that the installed CRD conversion
-  and storage versions are compatible.
+- **Current behavior:** the CRD hook uses server-side apply with the
+  `provider-kserve-crds` field manager and fails on conflicts instead of
+  force-adopting another manager's fields.
 - **Preflight:** blocks a chart-owned install when another KServe controller is
   active or a CRD is not owned by the provider's KServe field manager. External
   mode requires the supported controller images and all KServe CRDs.
@@ -167,7 +172,9 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
   `envoy-gateway` subchart and configure the external controller with the
   extension-manager contract in `values.yaml`.
 - **Preflight:** verifies the Gateway API/Envoy Gateway CRDs and external
-  controller image before enabling `aiGateway.enabled`.
+  controller image before enabling `aiGateway.enabled`. On an upgrade that
+  enables the bundled Envoy Gateway, the CRDs must already exist because Helm
+  does not install subchart CRDs on upgrade.
 
 ### Envoy AI Gateway
 
@@ -184,7 +191,8 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
 - **Sharing:** supported through a single external or provider-bundled
   installation. Its webhook configurations and controller are cluster-wide.
 - **Policy:** keep `lws.enabled=false` when the cluster already has LWS.
-- **Preflight:** blocks a second LWS controller when the chart manages LWS.
+- **Preflight:** blocks a second LWS controller when the chart manages LWS and
+  requires the LWS CRD before enabling the bundled controller on upgrade.
   Instance-level validation of `workerCount` is a separate follow-up.
 
 ### KEDA and Prometheus Adapter
