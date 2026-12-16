@@ -208,8 +208,7 @@ helm-install-crds: ## Install/upgrade platform-owned KServe and GIE CRDs at the 
 		"$$rendered" > "$$rendered.crds"; \
 	test -s "$$rendered.crds"; \
 	kubectl apply --server-side --field-manager=provider-kserve-crds -f "$$rendered.crds"; \
-	kubectl get crd -o name | grep -E 'inferencepools\\.inference\\.networking|llm-d\\.ai' | \
-		xargs kubectl wait --for=condition=Established --timeout=120s
+	kubectl wait --for=condition=Established --timeout=120s -f "$$rendered.crds"
 
 .PHONY: helm-install
 helm-install: helm-deps ## Install the provider using Helm.
