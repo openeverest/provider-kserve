@@ -286,6 +286,12 @@ local_resource(
     labels=['provider'],
 )
 
+local_resource(
+    'provider-kserve-crds',
+    'make -C {0} helm-install-crds'.format(provider_dir),
+    labels=['provider'],
+)
+
 # ===========================
 # Provider: Helm chart
 # ===========================
@@ -295,11 +301,12 @@ local_resource(
 # helm_resource also guarantees the Provider CR is applied only after the core
 # CRDs exist.
 #
-# One release installs everything: hook Jobs fetch the KServe CRDs and apply
-# the KServe runtimes and LLM presets once the controllers serve their
-# webhooks. cert-manager is its own release, bundled copy off.
+# CI/dev installs the shared KServe and GIE CRDs before the release, avoiding
+# dependency on Pod egress. The object hook still applies KServe runtimes and
+# LLM presets once the controllers serve their webhooks. cert-manager is its
+# own release, bundled copy off.
 
-provider_resource_deps = ['provider-build', 'provider-helm-deps']
+provider_resource_deps = ['provider-build', 'provider-helm-deps', 'provider-kserve-crds']
 if install_openeverest:
     provider_resource_deps = provider_resource_deps + ['openeverest', 'openeverest-crds']
 if install_cert_manager:
@@ -310,6 +317,8 @@ provider_flags = [
     '--timeout', '15m',
     '--set', 'image.pullPolicy=IfNotPresent',
     '--set', 'securityContext.readOnlyRootFilesystem=false',
+    # The runner installs shared KServe/GIE CRDs before Helm.
+    '--set', 'kserveCRDs.install=false',
     # cert-manager is installed as its own release above.
     '--set', 'cert-manager.enabled=false',
 ]

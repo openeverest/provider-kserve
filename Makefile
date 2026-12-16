@@ -194,11 +194,22 @@ helm-deps-required: ## Download only the KServe subcharts enabled by the default
 	placeholder lws v0.8.0
 
 .PHONY: helm-install-crds
-helm-install-crds: yq ## Install/upgrade the KServe CRD charts as their own releases, at the pinned version.
-	@ver=$$($(YQ) '.dependencies[] | select(.name == "kserve-resources") | .version' $(CHART_DIR)/Chart.yaml); \
+helm-install-crds: ## Install/upgrade platform-owned KServe and GIE CRDs at the pinned version.
+	@set -eu; \
+	ver=$$(jq -r '.current.kserve.chart' compatibility.json); \
 	for c in $(KSERVE_CRD_CHARTS); do \
 		helm upgrade --install $$c oci://ghcr.io/kserve/charts/$$c --version $$ver || exit 1; \
-	done
+	done; \
+	rendered=$$(mktemp); \
+	trap 'rm -f "$$rendered" "$$rendered.crds"' EXIT; \
+	helm template kserve-gie oci://ghcr.io/kserve/charts/kserve-llmisvc-resources \
+		--version $$ver > "$$rendered"; \
+	awk 'BEGIN { RS="---" } /kind: CustomResourceDefinition/ { print "---" $$0 }' \
+		"$$rendered" > "$$rendered.crds"; \
+	test -s "$$rendered.crds"; \
+	kubectl apply --server-side --field-manager=provider-kserve-crds -f "$$rendered.crds"; \
+	kubectl get crd -o name | grep -E 'inferencepools\\.inference\\.networking|llm-d\\.ai' | \
+		xargs kubectl wait --for=condition=Established --timeout=120s
 
 .PHONY: helm-install
 helm-install: helm-deps ## Install the provider using Helm.
