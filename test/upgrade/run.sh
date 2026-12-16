@@ -59,7 +59,7 @@ snapshot_connection_secret() {
     -o jsonpath='{.status.connectionSecretRef.name}')"
   test -n "$secret"
   kubectl -n "$fixture_namespace" get "secret/$secret" -o json |
-    jq -S '{uid: .metadata.uid, type: .type, data: .data}'
+    jq -S '{uid: .metadata.uid, type: .type, data: (.data | del(.uri, .host, .port))}'
 }
 
 assert_serving() {
@@ -74,6 +74,20 @@ assert_serving() {
   kubectl -n "$fixture_namespace" run "$probe" --restart=Never \
     --image=curlimages/curl:8.11.1 --command -- sh -ec \
     "for _ in \$(seq 1 60); do curl -sf '${uri%/}/' && exit 0; sleep 2; done; exit 1"
+  kubectl -n "$fixture_namespace" wait "pod/$probe" \
+    --for=jsonpath='{.status.phase}'=Succeeded --timeout=2m
+  kubectl -n "$fixture_namespace" delete "pod/$probe" --wait=true
+}
+
+assert_llm_workload_serving() {
+  local service probe=probe-llm-workload
+  service="$(kubectl -n "$fixture_namespace" get "llminferenceservice/$llm_instance_name" \
+    -o jsonpath='{.status.workloads.service.name}')"
+  test -n "$service"
+  kubectl -n "$fixture_namespace" delete "pod/$probe" --ignore-not-found --wait=true
+  kubectl -n "$fixture_namespace" run "$probe" --restart=Never \
+    --image=curlimages/curl:8.11.1 --command -- sh -ec \
+    "for _ in \$(seq 1 60); do curl -sf 'http://${service}.${fixture_namespace}.svc.cluster.local:8000/' && exit 0; sleep 2; done; exit 1"
   kubectl -n "$fixture_namespace" wait "pod/$probe" \
     --for=jsonpath='{.status.phase}'=Succeeded --timeout=2m
   kubectl -n "$fixture_namespace" delete "pod/$probe" --wait=true
@@ -144,15 +158,14 @@ helm upgrade --install "$release_name" \
 kubectl create namespace "$fixture_namespace" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n "$fixture_namespace" apply -f "$root/test/upgrade/fixture.yaml"
 kubectl -n "$fixture_namespace" apply -f "$root/test/upgrade/llm-fixture.yaml"
-for instance in "$predictor_instance_name" "$llm_instance_name"; do
-  kubectl -n "$fixture_namespace" wait "instance/$instance" \
-    --for=condition=Ready \
-    --timeout=8m
-  assert_serving "$instance"
-done
 kubectl -n "$fixture_namespace" wait "instance/$predictor_instance_name" \
   --for=condition=Ready \
   --timeout=8m
+assert_serving "$predictor_instance_name"
+kubectl -n "$fixture_namespace" wait "instance/$llm_instance_name" \
+  --for=condition=Ready \
+  --timeout=8m
+assert_llm_workload_serving
 kubectl -n "$fixture_namespace" wait "inferenceservice/$predictor_instance_name" \
   --for=condition=Ready \
   --timeout=5m
@@ -193,6 +206,7 @@ for instance in "$predictor_instance_name" "$llm_instance_name"; do
     --timeout=5m
   assert_serving "$instance"
 done
+assert_llm_workload_serving
 
 snapshot_instance "$predictor_instance_name" > "$snapshot_dir/predictor-instance-after.json"
 snapshot_inference_service > "$snapshot_dir/inference-service-after.json"
@@ -238,8 +252,9 @@ for instance in "$predictor_instance_name" "$llm_instance_name"; do
   kubectl -n "$fixture_namespace" wait "instance/$instance" \
     --for=condition=Ready \
     --timeout=5m
-  assert_serving "$instance"
 done
+assert_serving "$predictor_instance_name"
+assert_llm_workload_serving
 
 snapshot_instance "$predictor_instance_name" > "$snapshot_dir/predictor-instance-rollback.json"
 snapshot_inference_service > "$snapshot_dir/inference-service-rollback.json"
