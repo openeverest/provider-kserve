@@ -38,8 +38,11 @@ both KServe resources):
 Stories are labelled with an implementation status so the docs double as a
 backlog:
 
-- **Supported** — exposed today through documented `Instance` fields.
-- **Partial** — reachable via an escape hatch (`baseRefs`, inline `config`) but
-  not a first-class field.
+- **Supported** — exposed through documented `Instance` fields and covered by
+  unit/reconcile tests. This does not by itself mean the path is production
+  ready; the [compatibility document](../compatibility.md) distinguishes pinned
+  and tested dependencies from declared compatibility.
+- **Partial** — some of the story works through first-class fields or an
+  escape hatch, but an acceptance criterion or production control is missing.
 - **Gap** — a real need the provider does not cover yet; tracked here so it is
   not lost.

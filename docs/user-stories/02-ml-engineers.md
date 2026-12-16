@@ -76,8 +76,9 @@ See `examples/instance-llm-lora.yaml`.
 
 ## 2.3 Pre-pull / cache model weights on nodes
 
-**Status:** Supported (`llm`) through OCI model images; `LocalModelCache` is not
-wired up yet ([#108](https://github.com/openeverest/provider-kserve/issues/108)).
+**Status:** Partial — OCI model images use the kubelet image cache;
+`LocalModelCache` is not wired up yet
+([#108](https://github.com/openeverest/provider-kserve/issues/108)).
 
 As an ML engineer, I want large weights pre-pulled and cached on nodes, so that
 new replicas start fast and I do not re-download gigabytes on every rollout.
@@ -110,8 +111,9 @@ model to be staged out-of-band.
 
 ## 2.4 Authenticate to gated models and private buckets
 
-**Status:** Supported (HF token, private registries for OCI images); Partial for
-cloud credentials.
+**Status:** Partial — HF tokens and private registry pull Secrets are
+first-class; cloud credentials are currently supplied through
+ServiceAccounts or inline runtime config.
 
 As an ML engineer, I want serving to authenticate to gated HF models and my
 private storage, so that I can serve licensed or internal weights.
