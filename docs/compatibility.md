@@ -5,6 +5,8 @@
 > [!WARNING]
 > This provider is **pre-alpha**. No supported upgrade path exists before OpenEverest v2 GA.
 
+This document defines version compatibility. See [dependency ownership and installation modes](dependency-ownership.md) for controller sharing, upgrade ownership, uninstall behavior, and air-gapped delivery.
+
 ## Current baseline
 
 | Component | Version or range | Status |

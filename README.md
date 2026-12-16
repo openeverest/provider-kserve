@@ -132,6 +132,9 @@ helm install provider-kserve charts/provider-kserve --namespace everest-system
 
 - The KServe controllers are bundled as chart dependencies and installed by default — see
   [Bundled KServe controllers](#bundled-kserve-controllers).
+- Choose who owns CRDs and cluster-wide controllers before installation. See
+  [dependency ownership and installation modes](docs/dependency-ownership.md)
+  for provider-managed, platform-managed, and air-gapped setups.
 - cert-manager, Envoy Gateway and Envoy AI Gateway can be bundled too, but are off by default
   so the chart never installs a second copy next to an existing one.
 - The chart registers an admission webhook, so an invalid `Instance` is rejected when it is
