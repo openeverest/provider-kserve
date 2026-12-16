@@ -9,26 +9,43 @@ candidate_image_repository="${UPGRADE_IMAGE_REPOSITORY:?set UPGRADE_IMAGE_REPOSI
 candidate_image_tag="${UPGRADE_IMAGE_TAG:?set UPGRADE_IMAGE_TAG}"
 release_namespace="${UPGRADE_RELEASE_NAMESPACE:-default}"
 fixture_namespace="${UPGRADE_FIXTURE_NAMESPACE:-provider-kserve-upgrade-test}"
-instance_name=upgrade-custom-predictor
+predictor_instance_name=upgrade-custom-predictor
+llm_instance_name=upgrade-lightweight-llm
 release_name=provider-kserve
 kserve_version="$(jq -r '.current.kserve.chart' "$root/compatibility.json")"
 snapshot_dir="$(mktemp -d)"
 trap 'rm -f "$snapshot_dir"/*; rmdir "$snapshot_dir"' EXIT
 
 snapshot_instance() {
-  kubectl -n "$fixture_namespace" get "instance/$instance_name" -o json |
+  local instance=$1
+  kubectl -n "$fixture_namespace" get "instance/$instance" -o json |
     jq -S '{uid: .metadata.uid, spec: .spec}'
 }
 
 snapshot_inference_service() {
-  kubectl -n "$fixture_namespace" get "inferenceservice/$instance_name" -o json |
+  kubectl -n "$fixture_namespace" get "inferenceservice/$predictor_instance_name" -o json |
     jq -S '{uid: .metadata.uid, spec: .spec}'
 }
 
 snapshot_workload() {
   local deployment
   deployment="$(kubectl -n "$fixture_namespace" get deployment \
-    -l "serving.kserve.io/inferenceservice=$instance_name" \
+    -l "serving.kserve.io/inferenceservice=$predictor_instance_name" \
+    -o jsonpath='{.items[0].metadata.name}')"
+  test -n "$deployment"
+  kubectl -n "$fixture_namespace" get "deployment/$deployment" -o json |
+    jq -S '{uid: .metadata.uid, spec: .spec}'
+}
+
+snapshot_llm_inference_service() {
+  kubectl -n "$fixture_namespace" get "llminferenceservice/$llm_instance_name" -o json |
+    jq -S '{uid: .metadata.uid, spec: .spec}'
+}
+
+snapshot_llm_workload() {
+  local deployment
+  deployment="$(kubectl -n "$fixture_namespace" get deployment \
+    -l "core.openeverest.io/instance=$llm_instance_name,core.openeverest.io/component=llmEngine,kserve.io/component=workload" \
     -o jsonpath='{.items[0].metadata.name}')"
   test -n "$deployment"
   kubectl -n "$fixture_namespace" get "deployment/$deployment" -o json |
@@ -36,12 +53,29 @@ snapshot_workload() {
 }
 
 snapshot_connection_secret() {
+  local instance=$1
   local secret
-  secret="$(kubectl -n "$fixture_namespace" get "instance/$instance_name" \
+  secret="$(kubectl -n "$fixture_namespace" get "instance/$instance" \
     -o jsonpath='{.status.connectionSecretRef.name}')"
   test -n "$secret"
   kubectl -n "$fixture_namespace" get "secret/$secret" -o json |
     jq -S '{uid: .metadata.uid, type: .type, data: .data}'
+}
+
+assert_serving() {
+  local instance=$1
+  local probe="probe-${instance}"
+  local secret uri
+  secret="$(kubectl -n "$fixture_namespace" get "instance/$instance" \
+    -o jsonpath='{.status.connectionSecretRef.name}')"
+  uri="$(kubectl -n "$fixture_namespace" get "secret/$secret" \
+    -o jsonpath='{.data.uri}' | base64 -d)"
+  kubectl -n "$fixture_namespace" delete "pod/$probe" --ignore-not-found --wait=true
+  kubectl -n "$fixture_namespace" run "$probe" --restart=Never \
+    --image=curlimages/curl:8.11.1 --command -- curl -sf "${uri%/}/"
+  kubectl -n "$fixture_namespace" wait "pod/$probe" \
+    --for=jsonpath='{.status.phase}'=Succeeded --timeout=2m
+  kubectl -n "$fixture_namespace" delete "pod/$probe" --wait=true
 }
 
 snapshot_shared_objects() {
@@ -108,17 +142,32 @@ helm upgrade --install "$release_name" \
 
 kubectl create namespace "$fixture_namespace" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n "$fixture_namespace" apply -f "$root/test/upgrade/fixture.yaml"
-kubectl -n "$fixture_namespace" wait "instance/$instance_name" \
+kubectl -n "$fixture_namespace" apply -f "$root/test/upgrade/llm-fixture.yaml"
+for instance in "$predictor_instance_name" "$llm_instance_name"; do
+  kubectl -n "$fixture_namespace" wait "instance/$instance" \
+    --for=condition=Ready \
+    --timeout=8m
+  assert_serving "$instance"
+done
+kubectl -n "$fixture_namespace" wait "instance/$predictor_instance_name" \
   --for=condition=Ready \
   --timeout=8m
-kubectl -n "$fixture_namespace" wait "inferenceservice/$instance_name" \
+kubectl -n "$fixture_namespace" wait "inferenceservice/$predictor_instance_name" \
+  --for=condition=Ready \
+  --timeout=5m
+kubectl -n "$fixture_namespace" wait "llminferenceservice/$llm_instance_name" \
   --for=condition=Ready \
   --timeout=5m
 
-snapshot_instance > "$snapshot_dir/instance-before.json"
+baseline_revision="$(helm history "$release_name" -n "$release_namespace" -o json | jq -r '.[0].revision')"
+snapshot_instance "$predictor_instance_name" > "$snapshot_dir/predictor-instance-before.json"
 snapshot_inference_service > "$snapshot_dir/inference-service-before.json"
 snapshot_workload > "$snapshot_dir/workload-before.json"
-snapshot_connection_secret > "$snapshot_dir/connection-secret-before.json"
+snapshot_connection_secret "$predictor_instance_name" > "$snapshot_dir/connection-secret-before.json"
+snapshot_instance "$llm_instance_name" > "$snapshot_dir/llm-instance-before.json"
+snapshot_llm_inference_service > "$snapshot_dir/llm-inference-service-before.json"
+snapshot_llm_workload > "$snapshot_dir/llm-workload-before.json"
+snapshot_connection_secret "$llm_instance_name" > "$snapshot_dir/llm-connection-secret-before.json"
 snapshot_shared_objects
 cp "$snapshot_dir/shared-objects.json" "$snapshot_dir/shared-objects-before.json"
 cp "$snapshot_dir/llm-presets.json" "$snapshot_dir/llm-presets-before.json"
@@ -135,22 +184,33 @@ helm upgrade "$release_name" "$candidate_chart" \
   --timeout 15m
 
 kubectl rollout status "deployment/$release_name" -n "$release_namespace" --timeout=5m
-kubectl -n "$fixture_namespace" annotate "instance/$instance_name" \
-  openeverest.io/upgrade-test="$(date +%s)" --overwrite
-kubectl -n "$fixture_namespace" wait "instance/$instance_name" \
-  --for=condition=Ready \
-  --timeout=5m
+for instance in "$predictor_instance_name" "$llm_instance_name"; do
+  kubectl -n "$fixture_namespace" annotate "instance/$instance" \
+    openeverest.io/upgrade-test="$(date +%s)" --overwrite
+  kubectl -n "$fixture_namespace" wait "instance/$instance" \
+    --for=condition=Ready \
+    --timeout=5m
+  assert_serving "$instance"
+done
 
-snapshot_instance > "$snapshot_dir/instance-after.json"
+snapshot_instance "$predictor_instance_name" > "$snapshot_dir/predictor-instance-after.json"
 snapshot_inference_service > "$snapshot_dir/inference-service-after.json"
 snapshot_workload > "$snapshot_dir/workload-after.json"
-snapshot_connection_secret > "$snapshot_dir/connection-secret-after.json"
+snapshot_connection_secret "$predictor_instance_name" > "$snapshot_dir/connection-secret-after.json"
+snapshot_instance "$llm_instance_name" > "$snapshot_dir/llm-instance-after.json"
+snapshot_llm_inference_service > "$snapshot_dir/llm-inference-service-after.json"
+snapshot_llm_workload > "$snapshot_dir/llm-workload-after.json"
+snapshot_connection_secret "$llm_instance_name" > "$snapshot_dir/llm-connection-secret-after.json"
 snapshot_shared_objects
 
-cmp "$snapshot_dir/instance-before.json" "$snapshot_dir/instance-after.json"
+cmp "$snapshot_dir/predictor-instance-before.json" "$snapshot_dir/predictor-instance-after.json"
 cmp "$snapshot_dir/inference-service-before.json" "$snapshot_dir/inference-service-after.json"
 cmp "$snapshot_dir/workload-before.json" "$snapshot_dir/workload-after.json"
 cmp "$snapshot_dir/connection-secret-before.json" "$snapshot_dir/connection-secret-after.json"
+cmp "$snapshot_dir/llm-instance-before.json" "$snapshot_dir/llm-instance-after.json"
+cmp "$snapshot_dir/llm-inference-service-before.json" "$snapshot_dir/llm-inference-service-after.json"
+cmp "$snapshot_dir/llm-workload-before.json" "$snapshot_dir/llm-workload-after.json"
+cmp "$snapshot_dir/llm-connection-secret-before.json" "$snapshot_dir/llm-connection-secret-after.json"
 cmp "$snapshot_dir/shared-objects-before.json" "$snapshot_dir/shared-objects.json"
 cmp "$snapshot_dir/llm-presets-before.json" "$snapshot_dir/llm-presets.json"
 cmp "$snapshot_dir/presets-before.json" "$snapshot_dir/presets.json"
@@ -165,4 +225,50 @@ test "$(jq -r '.storageInitializer.resources.limits.memory' <<<"$values")" = 5Gi
 test "$(jq -r '.preflight.enabled' <<<"$values")" = true
 test "$(jq -r '.kserveCRDs.install' <<<"$values")" = false
 
-echo "Chart upgrade preserved the Instance, KServe resources, workload, connection Secret, presets, and Helm values."
+echo "Rolling back to released chart revision $baseline_revision"
+helm rollback "$release_name" "$baseline_revision" \
+  --namespace "$release_namespace" \
+  --wait \
+  --timeout 15m
+kubectl rollout status "deployment/$release_name" -n "$release_namespace" --timeout=5m
+for instance in "$predictor_instance_name" "$llm_instance_name"; do
+  kubectl -n "$fixture_namespace" annotate "instance/$instance" \
+    openeverest.io/rollback-test="$(date +%s)" --overwrite
+  kubectl -n "$fixture_namespace" wait "instance/$instance" \
+    --for=condition=Ready \
+    --timeout=5m
+  assert_serving "$instance"
+done
+
+snapshot_instance "$predictor_instance_name" > "$snapshot_dir/predictor-instance-rollback.json"
+snapshot_inference_service > "$snapshot_dir/inference-service-rollback.json"
+snapshot_workload > "$snapshot_dir/workload-rollback.json"
+snapshot_connection_secret "$predictor_instance_name" > "$snapshot_dir/connection-secret-rollback.json"
+snapshot_instance "$llm_instance_name" > "$snapshot_dir/llm-instance-rollback.json"
+snapshot_llm_inference_service > "$snapshot_dir/llm-inference-service-rollback.json"
+snapshot_llm_workload > "$snapshot_dir/llm-workload-rollback.json"
+snapshot_connection_secret "$llm_instance_name" > "$snapshot_dir/llm-connection-secret-rollback.json"
+snapshot_shared_objects
+
+cmp "$snapshot_dir/predictor-instance-before.json" "$snapshot_dir/predictor-instance-rollback.json"
+cmp "$snapshot_dir/inference-service-before.json" "$snapshot_dir/inference-service-rollback.json"
+cmp "$snapshot_dir/workload-before.json" "$snapshot_dir/workload-rollback.json"
+cmp "$snapshot_dir/connection-secret-before.json" "$snapshot_dir/connection-secret-rollback.json"
+cmp "$snapshot_dir/llm-instance-before.json" "$snapshot_dir/llm-instance-rollback.json"
+cmp "$snapshot_dir/llm-inference-service-before.json" "$snapshot_dir/llm-inference-service-rollback.json"
+cmp "$snapshot_dir/llm-workload-before.json" "$snapshot_dir/llm-workload-rollback.json"
+cmp "$snapshot_dir/llm-connection-secret-before.json" "$snapshot_dir/llm-connection-secret-rollback.json"
+cmp "$snapshot_dir/shared-objects-before.json" "$snapshot_dir/shared-objects.json"
+cmp "$snapshot_dir/llm-presets-before.json" "$snapshot_dir/llm-presets.json"
+cmp "$snapshot_dir/presets-before.json" "$snapshot_dir/presets.json"
+assert_kserve_runtime_versions
+
+for instance in "$predictor_instance_name" "$llm_instance_name"; do
+  kubectl -n "$fixture_namespace" delete "instance/$instance" --wait=true --timeout=5m
+done
+kubectl -n "$fixture_namespace" wait "inferenceservice/$predictor_instance_name" \
+  --for=delete --timeout=3m
+kubectl -n "$fixture_namespace" wait "llminferenceservice/$llm_instance_name" \
+  --for=delete --timeout=3m
+
+echo "Upgrade and rollback preserved both serving paths, connection Secrets, and Helm/KServe resource identity."

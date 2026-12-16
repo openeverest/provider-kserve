@@ -18,7 +18,7 @@ env:
 
 jobs:
   upgrade:
-    name: Released chart to candidate
+    name: Released chart upgrade and rollback
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -70,7 +70,7 @@ jobs:
           make docker-build IMG=provider-kserve:upgrade-test
           k3d image import -c provider-kserve-test provider-kserve:upgrade-test
 
-      - name: Run released-chart upgrade test
+      - name: Run released-chart upgrade and rollback test
         env:
           UPGRADE_IMAGE_REPOSITORY: provider-kserve
           UPGRADE_IMAGE_TAG: upgrade-test

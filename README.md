@@ -1277,7 +1277,7 @@ make generate           # RBAC, provider spec, vendored presets, Helm chart sync
 make run                # run the provider locally against the cluster
 make test               # unit tests
 make test-reconcile     # fast chainsaw suites under test/reconcile/
-make test-upgrade       # released chart -> current chart upgrade (running cluster)
+make test-upgrade       # released chart -> current chart -> rollback (running cluster)
 make test-e2e           # slow chainsaw suites under test/e2e/ (real models)
 make dev-down
 ```
@@ -1330,10 +1330,11 @@ and code generation are documented once for all providers in
   is deleted. The `admission` suite covers the admission webhook. Fast, and run on every pull
   request.
 - **Upgrade tests** — [.github/workflows/upgrade.yaml](.github/workflows/upgrade.yaml)
-  installs the latest published provider chart, creates a serving custom predictor, and
-  upgrades it with `--reset-then-reuse-values`. It compares the Instance, InferenceService,
-  model workload, connection Secret, KServe shared objects and presets before and after the
-  upgrade, and verifies user Helm values survive.
+  installs the latest published provider chart, creates serving predictor and LLM
+  Instances, upgrades with `--reset-then-reuse-values`, then rolls back to the baseline
+  revision. It compares Instance and KServe identities/specs, workloads, connection
+  Secrets, serving endpoints, shared objects and presets after each transition, verifies
+  deletion, and checks that user Helm values survive.
 - **E2E tests** — chainsaw suites under [test/e2e/](test/e2e/): a real model taken to a
   serving state. Minutes per test, so they are manually gated rather than run per PR.
 - **CI** — [.github/workflows/build.yaml](.github/workflows/build.yaml),

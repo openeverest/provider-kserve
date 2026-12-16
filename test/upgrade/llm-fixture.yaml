@@ -1,0 +1,45 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: upgrade-lightweight-llm
+spec:
+  providerRef:
+    name: provider-kserve
+  version: "0.21"
+  topology:
+    type: llm
+    parameters:
+      enableMetrics: false
+  components:
+    llmEngine:
+      type: vllm
+      replicas: 1
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          memory: 256Mi
+      parameters:
+        modelURI: pvc://unused/model
+        modelName: upgrade-test-model
+        computeProfile: cpu
+        disableStorageInitializer: true
+        config: |
+          template:
+            containers:
+            - name: main
+              image: python:3.12-alpine
+              command:
+              - python
+              args:
+              - -m
+              - http.server
+              - "8000"
+              ports:
+              - containerPort: 8000
+              readinessProbe:
+                httpGet:
+                  path: /
+                  port: 8000
+                periodSeconds: 2
