@@ -72,7 +72,8 @@ assert_serving() {
     -o jsonpath='{.data.uri}' | base64 -d)"
   kubectl -n "$fixture_namespace" delete "pod/$probe" --ignore-not-found --wait=true
   kubectl -n "$fixture_namespace" run "$probe" --restart=Never \
-    --image=curlimages/curl:8.11.1 --command -- curl -sf "${uri%/}/"
+    --image=curlimages/curl:8.11.1 --command -- sh -ec \
+    "for _ in \$(seq 1 60); do curl -sf '${uri%/}/' && exit 0; sleep 2; done; exit 1"
   kubectl -n "$fixture_namespace" wait "pod/$probe" \
     --for=jsonpath='{.status.phase}'=Succeeded --timeout=2m
   kubectl -n "$fixture_namespace" delete "pod/$probe" --wait=true

@@ -85,6 +85,9 @@ jobs:
           kubectl logs -l app.kubernetes.io/component=preflight --tail=200 --all-containers -n default || true
           kubectl logs -l app.kubernetes.io/component=kserve-objects --tail=200 --all-containers -n default || true
           kubectl logs job/provider-kserve-kserve-crds -n default --tail=200 --all-containers || true
+          for pod in $(kubectl get pods -n provider-kserve-upgrade-test -o name 2>/dev/null | grep probe); do
+            kubectl logs "$pod" -n provider-kserve-upgrade-test --tail=100 || true
+          done
           helm list -A -a || true
 
       - name: Cleanup
