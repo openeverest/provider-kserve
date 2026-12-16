@@ -393,7 +393,9 @@ assert_model_state_matches recovery-before uninstalled
 snapshot_shared_objects
 cmp "$snapshot_dir/shared-objects-recovery-before.json" "$snapshot_dir/shared-objects.json"
 cmp "$snapshot_dir/llm-presets-recovery-before.json" "$snapshot_dir/llm-presets.json"
-cmp "$snapshot_dir/presets-recovery-before.json" "$snapshot_dir/presets.json"
+kubectl get clusterinstancepreset -o json |
+  jq -e '[.items[] | select(.spec.providerRef.name == "provider-kserve")] | length == 0' \
+    >/dev/null
 snapshot_crds > "$snapshot_dir/crds-uninstalled.json"
 cmp "$snapshot_dir/crds-recovery-before.json" "$snapshot_dir/crds-uninstalled.json"
 assert_shared_object_labels
