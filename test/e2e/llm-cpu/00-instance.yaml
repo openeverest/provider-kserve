@@ -19,7 +19,7 @@ spec:
           cpu: "2"
           memory: 4Gi
       parameters:
-        modelURI: hf://HuggingFaceTB/SmolLM2-135M-Instruct:12fd25f77366fa6b3b4b768ec3050bf629380bac
+        modelURI: pvc://test-llm-model-cache/model
         modelName: smollm2-135m
         computeProfile: cpu
         kvCacheSpaceGi: 1

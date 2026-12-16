@@ -12,8 +12,19 @@ spec:
         content: |
           kubectl -n "$NAMESPACE" get instance,llminferenceservice,deployment,pod -o wide
           kubectl -n "$NAMESPACE" describe instance
+          kubectl -n "$NAMESPACE" logs job/test-llm-model-cache --all-containers --tail=100
           kubectl -n "$NAMESPACE" logs -l core.openeverest.io/component=llmEngine --all-containers --tail=100
   steps:
+    - name: preload-model
+      try:
+        - apply:
+            file: 00-model-cache.yaml
+        - script:
+            content: |
+              set -eu
+              kubectl -n "$NAMESPACE" wait job/test-llm-model-cache \
+                --for=condition=Complete --timeout=15m
+
     - name: ready
       try:
         - apply:
