@@ -1122,15 +1122,18 @@ func unservedWorkload(ws *kservev1alpha2.WorkloadStatus) string {
 // type. It returns nil (Ready without details) when an external address is
 // requested but not yet available.
 func (p *Provider) llmConnectionDetails(c *controller.Context, llmisvc *kservev1alpha2.LLMInferenceService) (*controller.ConnectionDetails, error) {
-	// Gateway API routing publishes an external URL directly on the status.
-	if llmisvc.Status.URL != nil {
-		d := connectionDetails(llmisvc.Status.URL)
-		return &d, nil
-	}
-
 	comp := c.Instance().Spec.Components[common.ComponentLlmEngine]
 	var topo llm.LlmTopologyParameters
 	c.TryDecodeTopologyParameters(&topo)
+
+	// KServe promotes its first discovered address into status.url even when it
+	// is only a workload Service without a useful port. Use it only for an
+	// explicitly configured Gateway route; otherwise build the port from the
+	// selected exposure mode.
+	if topo.EnableGatewayRouting && llmisvc.Status.URL != nil {
+		d := connectionDetails(llmisvc.Status.URL)
+		return &d, nil
+	}
 
 	svcType := resolveServiceType(topo.ResolvedServiceType(), comp.Service)
 

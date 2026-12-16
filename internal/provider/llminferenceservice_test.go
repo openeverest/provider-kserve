@@ -241,6 +241,45 @@ func llmContext(t *testing.T, replicas *int32, params components.VllmCustomSpec,
 	return controller.NewContext(context.Background(), nil, inst, common.ProviderName)
 }
 
+func TestLLMConnectionDetailsUsesWorkloadPortWithoutGatewayRouting(t *testing.T) {
+	statusURL, err := apis.ParseURL("http://llama.ns.svc.cluster.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	llmisvc := &kservev1alpha2.LLMInferenceService{
+		Status: kservev1alpha2.LLMInferenceServiceStatus{URL: statusURL},
+	}
+
+	t.Run("direct workload ignores promoted status url", func(t *testing.T) {
+		details, err := (&Provider{}).llmConnectionDetails(
+			llmContext(t, nil, components.VllmCustomSpec{}, llm.LlmTopologyParameters{}),
+			llmisvc,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "http://llama-kserve-workload-svc.ns.svc.cluster.local:8000"
+		if details == nil || details.URI != want {
+			t.Fatalf("details = %#v, want URI %q", details, want)
+		}
+	})
+
+	t.Run("gateway routing uses routed status url", func(t *testing.T) {
+		details, err := (&Provider{}).llmConnectionDetails(
+			llmContext(t, nil, components.VllmCustomSpec{}, llm.LlmTopologyParameters{
+				EnableGatewayRouting: true,
+			}),
+			llmisvc,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if details == nil || details.URI != statusURL.String() {
+			t.Fatalf("details = %#v, want URI %q", details, statusURL.String())
+		}
+	})
+}
+
 func TestValidateWorkloadScaling(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
