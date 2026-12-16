@@ -157,7 +157,14 @@ KSERVE_CRD_CHARTS ?= kserve-crd kserve-llmisvc-crd
 helm-deps: ## Download/update Helm chart dependencies.
 	helm repo add jetstack https://charts.jetstack.io >/dev/null 2>&1 || true
 	helm repo update jetstack >/dev/null 2>&1 || true
-	helm dependency update $(CHART_DIR)
+	@attempt=1; \
+	while true; do \
+		helm dependency update $(CHART_DIR) && exit 0; \
+		if [ "$$attempt" -ge 5 ]; then exit 1; fi; \
+		echo "Helm dependency update failed (attempt $$attempt/5), retrying"; \
+		sleep $$((attempt * 10)); \
+		attempt=$$((attempt + 1)); \
+	done
 
 .PHONY: helm-install-crds
 helm-install-crds: yq ## Install/upgrade the KServe CRD charts as their own releases, at the pinned version.
