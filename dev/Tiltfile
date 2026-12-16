@@ -222,17 +222,26 @@ local_resource(
 # Provider: image (live update)
 # ===========================
 provider_image = 'ghcr.io/openeverest/provider-kserve:tilt-dev'
-docker_build_with_restart(
-    provider_image,
-    context=provider_dir,
-    dockerfile='{0}/dev/provider.Dockerfile'.format(provider_dir),
-    target='dev',
-    entrypoint=['/home/provider/provider'],
-    only=['bin/provider'],
-    live_update=[
-        sync('{0}/bin/provider'.format(provider_dir), '/home/provider/provider'),
-    ],
-)
+if config.tilt_subcommand == 'ci':
+    docker_build(
+        provider_image,
+        context=provider_dir,
+        dockerfile='{0}/dev/provider.Dockerfile'.format(provider_dir),
+        target='dev',
+        only=['bin/provider'],
+    )
+else:
+    docker_build_with_restart(
+        provider_image,
+        context=provider_dir,
+        dockerfile='{0}/dev/provider.Dockerfile'.format(provider_dir),
+        target='dev',
+        entrypoint=['/home/provider/provider'],
+        only=['bin/provider'],
+        live_update=[
+            sync('{0}/bin/provider'.format(provider_dir), '/home/provider/provider'),
+        ],
+    )
 
 # ===========================
 # cert-manager (webhook certs for the KServe controllers)
