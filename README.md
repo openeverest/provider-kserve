@@ -1277,6 +1277,7 @@ make generate           # RBAC, provider spec, vendored presets, Helm chart sync
 make run                # run the provider locally against the cluster
 make test               # unit tests
 make test-reconcile     # fast chainsaw suites under test/reconcile/
+make test-upgrade       # released chart -> current chart upgrade (running cluster)
 make test-e2e           # slow chainsaw suites under test/e2e/ (real models)
 make dev-down
 ```
@@ -1312,6 +1313,7 @@ and code generation are documented once for all providers in
 | `config/rbac/role.yaml` | Generated `ClusterRole` — do not edit |
 | `docs/` | Deployment, TLS, observability, and [multi-node LLM](docs/llm-multi-node.md) guides; Grafana dashboards |
 | `test/reconcile/` | Fast chainsaw suites (`llm`, `predictor`): the CR the provider derives, and its garbage collection |
+| `test/upgrade/` | Released-chart to candidate-chart upgrade fixture and invariant checks |
 | `test/e2e/` | Slow chainsaw suites: a real model served end to end. Manually gated, not run per PR |
 | `test/vars.sh` | Pinned KServe and workload versions used by tests |
 | `examples/` | Example `Instance` resources |
@@ -1327,9 +1329,15 @@ and code generation are documented once for all providers in
   CR it derives from an `Instance`, and that the CR is garbage collected when the `Instance`
   is deleted. The `admission` suite covers the admission webhook. Fast, and run on every pull
   request.
+- **Upgrade tests** — [.github/workflows/upgrade.yaml](.github/workflows/upgrade.yaml)
+  installs the latest published provider chart, creates a serving custom predictor, and
+  upgrades it with `--reset-then-reuse-values`. It compares the Instance, InferenceService,
+  model workload, connection Secret, KServe shared objects and presets before and after the
+  upgrade, and verifies user Helm values survive.
 - **E2E tests** — chainsaw suites under [test/e2e/](test/e2e/): a real model taken to a
   serving state. Minutes per test, so they are manually gated rather than run per PR.
-- **CI** — [.github/workflows/build.yaml](.github/workflows/build.yaml) and
+- **CI** — [.github/workflows/build.yaml](.github/workflows/build.yaml),
+  [.github/workflows/upgrade.yaml](.github/workflows/upgrade.yaml), and
   [.github/workflows/test.yaml](.github/workflows/test.yaml) run lint, build, unit tests,
   generated-file verification, Helm lint, and each reconcile suite on every pull request. The
   e2e suite has its own trigger and does not run automatically.

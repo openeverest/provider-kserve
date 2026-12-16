@@ -123,9 +123,13 @@ spec:
               for d in {{ if .Values.kserveResources.enabled }}kserve-controller-manager{{ end }} {{ if .Values.kserveLlmisvcResources.enabled }}llmisvc-controller-manager{{ end }}; do
                 kubectl -n "${NAMESPACE}" rollout status "deploy/${d}" --timeout=600s
               done
+              # KServe's webhook defaults fields inside LLMInferenceServiceConfig
+              # after creation (for example CPU requests on scheduler helpers).
+              # These objects are provider-owned catalog entries, so use ordinary
+              # kubectl apply here rather than competing with the KServe manager
+              # over webhook-owned fields. CRDs remain strict server-side apply.
               for attempt in $(seq 1 30); do
-                if kubectl apply --server-side --field-manager=provider-kserve \
-                    -f /objects/objects.yaml; then
+                if kubectl apply -f /objects/objects.yaml; then
                   exit 0
                 fi
                 echo "Attempt ${attempt} failed (webhook not ready?), retrying in 10s"

@@ -158,7 +158,9 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
   presets.
 - **Current behavior:** the CRD hook uses server-side apply with the
   `provider-kserve-crds` field manager and fails on conflicts instead of
-  force-adopting another manager's fields.
+  force-adopting another manager's fields. The shared serving-object hook uses
+  client-side apply because KServe's webhook owns/defaults fields inside the
+  `LLMInferenceServiceConfig` catalog.
 - **Preflight:** blocks a chart-owned install when another KServe controller is
   active or a CRD is not owned by the provider's KServe field manager. External
   mode requires the supported controller images and all KServe CRDs.

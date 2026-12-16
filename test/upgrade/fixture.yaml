@@ -1,0 +1,24 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: upgrade-custom-predictor
+spec:
+  providerRef:
+    name: provider-kserve
+  version: "0.21"
+  topology:
+    type: predictor
+  components:
+    predictor:
+      type: modelServer
+      replicas: 1
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          memory: 256Mi
+      parameters:
+        image: registry.k8s.io/echoserver:1.10
+        port: 8080
+        healthPath: /

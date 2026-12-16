@@ -24,6 +24,9 @@ GOLANGCI_LINT ?= $(LOCALBIN)/golangci-lint-$(GOLANGCI_LINT_VERSION)
 # Helm chart directory
 CHART_DIR ?= charts/provider-kserve
 
+# Last published chart exercised by the upgrade workflow
+UPGRADE_BASELINE_VERSION ?= 0.6.0
+
 .PHONY: help
 help: ## Display this help.
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
@@ -184,6 +187,10 @@ helm-template: helm-deps ## Render Helm chart templates locally (dry-run).
 .PHONY: test-reconcile
 test-reconcile: ## Run the fast reconcile tests (chainsaw) against a running cluster.
 	. ./test/vars.sh && chainsaw test --config ./test/reconcile/.chainsaw.yaml ./test/reconcile
+
+.PHONY: test-upgrade
+test-upgrade: helm-deps ## Upgrade the released chart to the current chart without changing workloads.
+	@UPGRADE_BASELINE_VERSION="$(UPGRADE_BASELINE_VERSION)" ./test/upgrade/run.sh
 
 .PHONY: test-e2e
 test-e2e: ## Run the e2e tests (chainsaw). Slow: real models, real serving.

@@ -57,16 +57,21 @@ supported versions before the provider can install.
 
 1. The pre-install/pre-upgrade hook checks CRD field-manager ownership and
    controller identity before the KServe CRD hook runs.
-2. Provider apply commands do not use `--force-conflicts`.
+2. KServe CRD apply uses strict server-side apply and does not use
+   `--force-conflicts`.
    - A manager conflict fails the hook.
    - The field manager never silently takes fields owned by a platform release.
-3. On a Helm upgrade, optional controllers whose CRDs are installed only through
+3. KServe shared serving objects use client-side `kubectl apply`. They are a
+   provider-owned catalog, but KServe's webhook legitimately defaults fields
+   inside `LLMInferenceServiceConfig` after creation. Client-side apply avoids
+   competing with that webhook manager while still reconciling the catalog.
+4. On a Helm upgrade, optional controllers whose CRDs are installed only through
    a chart's `crds/` directory must already have those CRDs. The preflight blocks
    an attempted enablement until the operator applies them explicitly.
-4. CRDs are retained on provider uninstall.
-5. Running `InferenceService`, `LLMInferenceService`, `Instance`, credential,
+5. CRDs are retained on provider uninstall.
+6. Running `InferenceService`, `LLMInferenceService`, `Instance`, credential,
    and connection resources are retained when the provider release is removed.
-6. Air-gapped delivery uses platform-managed mode or a mirrored
+7. Air-gapped delivery uses platform-managed mode or a mirrored
    `kserveCRDs.registry`; the hook does not imply public-registry access.
 
 ## Upgrade sequencing
@@ -77,7 +82,7 @@ Provider-managed upgrades use:
 2. KServe CRD server-side apply with the existing field manager;
 3. controller chart rollout;
 4. provider rollout;
-5. shared runtime/preset server-side apply after webhooks are ready.
+5. shared runtime/preset client-side apply after webhooks are ready.
 
 Optional Envoy/LWS CRDs installed by Helm's `crds/` behavior must be applied
 before step 1 when being enabled on an existing release.

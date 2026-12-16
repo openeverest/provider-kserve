@@ -184,6 +184,22 @@ func TestProviderHooksDoNotForceOwnership(t *testing.T) {
 	}
 }
 
+func TestSharedObjectsHookDoesNotCompeteWithKServeSSA(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(
+		"..", "..", "charts", "provider-kserve", "templates", "kserve-objects-hook.yaml",
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hook := string(data)
+	if strings.Contains(hook, "--server-side") {
+		t.Fatal("shared object hook must use client-side apply because KServe defaults config fields")
+	}
+	if !strings.Contains(hook, "kubectl apply -f /objects/objects.yaml") {
+		t.Fatal("shared object hook no longer applies the catalog")
+	}
+}
+
 func requiredPrerequisites() []client.Object {
 	return []client.Object{
 		crd("providers.core.openeverest.io", "platform"),
