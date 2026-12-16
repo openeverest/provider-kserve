@@ -83,6 +83,7 @@ jobs:
           kubectl get events -A --sort-by='.lastTimestamp' || true
           kubectl logs -l app.kubernetes.io/name=provider-kserve --tail=200 --all-containers || true
           kubectl logs -l app.kubernetes.io/component=preflight -A --tail=200 --all-containers || true
+          kubectl logs job/provider-kserve-kserve-crds -n default --tail=200 --all-containers || true
           helm list -A -a || true
 
       - name: Cleanup

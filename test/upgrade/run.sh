@@ -11,6 +11,7 @@ release_namespace="${UPGRADE_RELEASE_NAMESPACE:-default}"
 fixture_namespace="${UPGRADE_FIXTURE_NAMESPACE:-provider-kserve-upgrade-test}"
 instance_name=upgrade-custom-predictor
 release_name=provider-kserve
+kserve_version="$(jq -r '.current.kserve.chart' "$root/compatibility.json")"
 snapshot_dir="$(mktemp -d)"
 trap 'rm -f "$snapshot_dir"/*.json; rmdir "$snapshot_dir"' EXIT
 
@@ -56,12 +57,24 @@ snapshot_shared_objects() {
 }
 
 echo "Installing released provider-kserve $baseline_version"
+echo "Installing platform-owned KServe CRDs $kserve_version"
+helm upgrade --install kserve-crd \
+  oci://ghcr.io/kserve/charts/kserve-crd \
+  --version "$kserve_version" \
+  --wait \
+  --timeout 5m
+helm upgrade --install kserve-llmisvc-crd \
+  oci://ghcr.io/kserve/charts/kserve-llmisvc-crd \
+  --version "$kserve_version" \
+  --wait \
+  --timeout 5m
 helm upgrade --install "$release_name" \
   "oci://ghcr.io/openeverest/charts/provider-kserve" \
   --version "$baseline_version" \
   --namespace "$release_namespace" \
   --create-namespace \
   --set cert-manager.enabled=false \
+  --set kserveCRDs.install=false \
   --set-string storageInitializer.resources.limits.memory=5Gi \
   --wait \
   --timeout 15m
@@ -118,5 +131,6 @@ cmp "$snapshot_dir/presets-before.json" "$snapshot_dir/presets.json"
 values="$(helm get values "$release_name" -n "$release_namespace" --all -o json)"
 test "$(jq -r '.storageInitializer.resources.limits.memory' <<<"$values")" = 5Gi
 test "$(jq -r '.preflight.enabled' <<<"$values")" = true
+test "$(jq -r '.kserveCRDs.install' <<<"$values")" = false
 
 echo "Chart upgrade preserved the Instance, KServe resources, workload, connection Secret, presets, and Helm values."
