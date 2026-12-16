@@ -263,7 +263,9 @@ func moduleVersions(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read go.mod: %w", err)
 	}
-	defer f.Close()
+	defer func() {
+		_ = f.Close()
+	}()
 
 	versions := make(map[string]string)
 	scanner := bufio.NewScanner(f)
@@ -369,8 +371,8 @@ func renderMarkdown(matrix compatibilityMatrix) string {
 	b.WriteString("| provider-sdk | `" + matrix.Current.ProviderSDK + "` | exact provider pin |\n")
 	b.WriteString("| KServe API module | `" + matrix.Current.KServe.APIModule + "` | exact provider pin |\n")
 	b.WriteString("| KServe charts/controllers | `" + matrix.Current.KServe.Chart + "` | exact chart pin |\n")
-	b.WriteString(fmt.Sprintf("| Kubernetes | `%s` – `%s` | supported range; patch-level CI pin pending |\n",
-		matrix.Current.Kubernetes.Minimum, matrix.Current.Kubernetes.Maximum))
+	_, _ = fmt.Fprintf(&b, "| Kubernetes | `%s` – `%s` | supported range; patch-level CI pin pending |\n",
+		matrix.Current.Kubernetes.Minimum, matrix.Current.Kubernetes.Maximum)
 	b.WriteString("| KServe default bundle | `" + matrix.Current.KServe.DefaultBundle + "` | advertised in the Provider spec |\n")
 	b.WriteString("| LLM GPU runtime | `" + matrix.Current.KServe.GPURuntimeImage + "` | default GPU image |\n")
 	b.WriteString("| LLM CPU runtime | `" + matrix.Current.KServe.CPURuntimeImage + "` | optional CPU profile |\n\n")
@@ -385,9 +387,9 @@ func renderMarkdown(matrix compatibilityMatrix) string {
 		if dep.Tested {
 			tested = "Yes"
 		}
-		b.WriteString(fmt.Sprintf("| %s | `%s` | %s | %s | %s |\n",
+		_, _ = fmt.Fprintf(&b, "| %s | `%s` | %s | %s | %s |\n",
 			escapeCell(dep.Name), escapeCode(dep.Version), escapeCell(dep.Ownership), tested,
-			escapeCell(dep.Notes)))
+			escapeCell(dep.Notes))
 	}
 	b.WriteString("\n")
 	b.WriteString(matrix.SupportPolicy.TestedVersusSupported + " Optional dependencies that are not " +
@@ -397,9 +399,9 @@ func renderMarkdown(matrix compatibilityMatrix) string {
 	b.WriteString("| provider-kserve | OpenEverest | KServe | Kubernetes | Status |\n")
 	b.WriteString("|---|---|---|---|---|\n")
 	for _, release := range matrix.Releases {
-		b.WriteString(fmt.Sprintf("| `%s` | `%s` | `%s` | `%s` | %s |\n",
+		_, _ = fmt.Fprintf(&b, "| `%s` | `%s` | `%s` | `%s` | %s |\n",
 			escapeCode(release.Provider), escapeCode(release.OpenEverest), escapeCode(release.KServe),
-			escapeCode(release.Kubernetes), release.Status))
+			escapeCode(release.Kubernetes), release.Status)
 	}
 	b.WriteString("\n")
 	for _, release := range matrix.Releases {
