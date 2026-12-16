@@ -129,16 +129,22 @@ assert_shared_object_labels() {
 assert_serving() {
   local instance=$1
   local probe="probe-${instance}"
-  local secret uri
+  local secret target_node uri
   secret="$(kubectl -n "$fixture_namespace" get "instance/$instance" \
     -o jsonpath='{.status.connectionSecretRef.name}')"
   uri="$(kubectl -n "$fixture_namespace" get "secret/$secret" \
     -o jsonpath='{.data.uri}' | base64 -d)"
+  target_node="$(kubectl -n "$fixture_namespace" get pods \
+    -l "core.openeverest.io/instance=$instance" \
+    -o jsonpath='{.items[0].spec.nodeName}')"
+  test -n "$target_node"
   echo "Checking $instance at $uri"
   kubectl -n "$fixture_namespace" delete "pod/$probe" --ignore-not-found --wait=true
   kubectl -n "$fixture_namespace" run "$probe" --restart=Never \
-    --image=curlimages/curl:8.11.1 --command -- sh -ec \
-    "for _ in \$(seq 1 30); do curl --connect-timeout 3 --max-time 10 -sf '${uri%/}/' && exit 0; sleep 2; done; exit 1"
+    --image=curlimages/curl:8.11.1 \
+    --overrides="{\"spec\":{\"nodeName\":\"$target_node\"}}" \
+    --command -- sh -ec \
+    "for _ in \$(seq 1 30); do curl --connect-timeout 3 --max-time 10 -sS -f '${uri%/}/' && exit 0; sleep 2; done; exit 1"
   if ! kubectl -n "$fixture_namespace" wait "pod/$probe" \
     --for=jsonpath='{.status.phase}'=Succeeded --timeout=7m; then
     kubectl -n "$fixture_namespace" get "pod/$probe" -o wide
