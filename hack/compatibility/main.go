@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -222,6 +223,17 @@ func checkRepository(root string, matrix compatibilityMatrix) error {
 		filepath.Join(root, "test/vars.sh"),
 		`KSERVE_VERSION_BUNDLE=${KSERVE_VERSION_BUNDLE:-"`+matrix.Current.KServe.DefaultBundle+`"}`,
 	)
+	sourceMatrix, sourceErr := os.ReadFile(filepath.Join(root, "compatibility.json"))
+	chartMatrix, chartErr := os.ReadFile(filepath.Join(root, "charts/provider-kserve/files/compatibility.json"))
+	if sourceErr != nil {
+		problems = append(problems, fmt.Sprintf("read compatibility.json: %v", sourceErr))
+	}
+	if chartErr != nil {
+		problems = append(problems, fmt.Sprintf("read chart compatibility.json: %v", chartErr))
+	}
+	if sourceErr == nil && chartErr == nil && !bytes.Equal(sourceMatrix, chartMatrix) {
+		problems = append(problems, "chart compatibility.json is stale; run make sync-compatibility")
+	}
 
 	currentFound := false
 	for _, release := range matrix.Releases {
