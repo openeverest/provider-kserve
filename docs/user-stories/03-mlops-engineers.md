@@ -20,19 +20,28 @@ that I can size capacity to load.
 
 **Acceptance criteria**
 - `replicas` sets a fixed decode/predictor replica count.
-- Predictor `minReplicas`/`maxReplicas` bound autoscaling; `minReplicas: 0`
-  enables scale-to-zero.
+- Predictor `minReplicas`/`maxReplicas` bound HPA scaling.
+- LLM `minReplicas`/`maxReplicas` enable KServe WVA scaling for decode and
+  independently for prefill.
+- `scalingActuator` selects KEDA or HPA.
 
 **Provider mapping**
 ```yaml
 # llm
-components: { llmEngine: { replicas: 4 } }
+components:
+  llmEngine:
+    parameters:
+      minReplicas: 1
+      maxReplicas: 8
+      scalingActuator: keda
 # predictor
 components: { predictor: { parameters: { minReplicas: 1, maxReplicas: 8 } } }
 ```
 
-**Gap to close:** an explicit autoscaling target (e.g. concurrency/QPS or GPU
-metric) for the `llm` topology, rather than fixed decode replicas only.
+**Remaining gaps:** KEDA or a Prometheus Adapter is external and not preflighted
+by the provider; no explicit user-facing scale target or scale-to-zero contract
+exists. Both topologies intentionally require an autoscaling floor of at least
+one today.
 
 ---
 
@@ -64,8 +73,7 @@ components:
 
 ## 3.3 Run multi-node / data-parallel serving
 
-**Status:** Partial — reachable via `baseRefs` presets (e.g. decode-worker
-data-parallel configs); not a first-class field.
+**Status:** Supported (`llm`).
 
 As an MLOps engineer, I want multi-node and data-parallel deployments, so that I
 can scale a single logical model across many workers.
@@ -73,18 +81,25 @@ can scale a single logical model across many workers.
 **Acceptance criteria**
 - Data-parallel worker layout is expressible without hand-writing the full
   `LLMInferenceService`.
-- Worker count and per-worker resources are configurable.
+- Worker count and per-worker resources are configurable for pipeline and
+  prefill worker groups.
 
-**Provider mapping (interim)**
+**Provider mapping**
 ```yaml
+# One extra worker plus the head for a two-stage pipeline.
 components:
   llmEngine:
     parameters:
-      baseRefs: [kserve-config-llm-decode-worker-data-parallel]
+      pipelineParallelSize: 2
+      workerCount: 1
+      workerResources:
+        limits: { nvidia.com/gpu: "1" }
 ```
 
-**Gap to close:** structured `dataParallelSize` / worker-group fields on
-`llmEngine`.
+`dataParallelSize` and `expertParallel` are also first-class fields for
+data-parallel/expert-parallel layouts. Pipeline and data parallelism cannot be
+combined in one model specification. LWS must be installed by the chart or the
+platform for multi-node workloads.
 
 ---
 
@@ -170,8 +185,7 @@ funneled through the inference protocol so the model contract is unchanged.
 
 ## 3.8 Control scheduling and placement
 
-**Status:** Partial — standard pod fields flow through; no dedicated topology
-field.
+**Status:** Supported (both) through the Instance scheduling policy.
 
 As an MLOps engineer, I want to place workloads on the right nodes (GPU type,
 zone, taints), so that expensive accelerators are used correctly.
@@ -180,8 +194,22 @@ zone, taints), so that expensive accelerators are used correctly.
 - Node selectors / tolerations / affinity reach the generated workload.
 - GPU resource requests target the intended accelerator class.
 
-**Provider mapping (interim)** — express placement through inline `config` /
-`baseRefs` until first-class scheduling fields exist.
+**Provider mapping**
+```yaml
+components:
+  llmEngine:
+    schedulingPolicy:
+      nodeSelector:
+        nvidia.com/gpu.product: H100
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+```
+
+The provider also adds the GPU resource taint toleration and applies topology
+spread constraints derived by OpenEverest. Inline `config` remains available
+for lower-level runtime-specific scheduling.
 
 ---
 

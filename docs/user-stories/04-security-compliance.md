@@ -10,18 +10,19 @@ auditable and safe by default.
 **Guiding principle:** models are not reachable directly; the gateway is the
 policy enforcement point.
 
-> Most stories here are **gaps** today: the provider can create the workload and
-> a Gateway route, but does not yet layer gateway policy, guardrails, or an LLM
-> judge. They are captured so the security surface is designed deliberately
-> rather than bolted on. This applies to both `llm` and `predictor`, but the LLM
-> gateway concerns are primarily about the `llm` topology.
+> The provider now implements a shared AI Gateway path with per-model API keys
+> and token quotas. Network isolation, consumer/team management, guardrails,
+> persistent request audit, and judge enforcement remain incomplete. These
+> gaps are captured separately below so gateway controls are not confused with
+> production-grade policy and governance.
 
 ---
 
 ## 4.1 Force all model traffic through an LLM gateway
 
-**Status:** Partial — `enableGatewayRouting` provisions a Gateway/HTTPRoute; it
-is not yet a mandatory, policy-bearing enforcement point.
+**Status:** Partial — `externalAccess: EnvoyAIGateway` provisions the shared
+gateway route and authentication, but direct in-cluster access is still
+possible.
 
 As a security engineer, I want every request to a model to pass through a managed
 LLM gateway, so that I have one place to apply auth, logging, and policy.
@@ -33,18 +34,24 @@ LLM gateway, so that I have one place to apply auth, logging, and policy.
 
 **Provider mapping (today)**
 ```yaml
-topology: { type: llm, parameters: { enableGatewayRouting: true } }
+topology:
+  type: llm
+  parameters:
+    externalAccess: EnvoyAIGateway
 ```
 
-**Gap to close:** an option to disable direct Service exposure when gateway
-routing is on (e.g. `service.serviceType: None` + NetworkPolicy), so the gateway
-is the only ingress.
+`enableGatewayRouting` controls KServe's Gateway API scheduler/routing path; it
+does not by itself select the shared Envoy AI Gateway.
+
+**Gap to close:** provider-emitted NetworkPolicy for a gateway-only mode, so
+direct access to the KServe workload Service is denied.
 
 ---
 
 ## 4.2 Rate-limit and quota per team/consumer
 
-**Status:** Gap.
+**Status:** Partial — per-model token quotas exist; team/RPM/concurrency controls
+do not.
 
 As a compliance engineer, I want per-team rate limits and token/RPM quotas at the
 gateway, so that one consumer cannot exhaust shared capacity or budget.
@@ -54,14 +61,28 @@ gateway, so that one consumer cannot exhaust shared capacity or budget.
   concurrency).
 - Exceeding a limit returns a standard 429 and is recorded.
 
-**Gap to close:** gateway rate-limit policy wired from provider config (e.g. a
-`gateway.rateLimits` block rendered onto the Gateway/HTTPRoute or a policy CRD).
+**Provider mapping (today)**
+```yaml
+topology:
+  type: llm
+  parameters:
+    externalAccess: EnvoyAIGateway
+    tokenLimitPerHour: 100000
+```
+
+With Redis-compatible rate limiting configured on Envoy Gateway, the provider
+creates a per-model policy keyed by API key ID and the served model. The
+allowance counts input and output tokens and returns 429 when exhausted.
+
+**Gap to close:** per-team/application identities, RPM/concurrency limits,
+custom windows, shared budgets, and explicit Redis outage behavior.
 
 ---
 
 ## 4.3 Shared model pool behind one endpoint
 
-**Status:** Gap.
+**Status:** Partial — one Gateway can route multiple named models; consumer
+scoping remains limited.
 
 As a security engineer, I want teams to consume from a governed pool of models
 behind a single gateway endpoint, so that access is centralized and models can be
@@ -72,8 +93,14 @@ swapped without changing clients.
 - Adding/removing a model from the pool does not change client configuration.
 - Access to specific models can be scoped per consumer.
 
-**Gap to close:** a pool/route abstraction that fronts several `llm` Instances
-under one gateway and maps `model` names to backends.
+Each opted-in Instance gets an `AIGatewayRoute` for its served model name, so
+clients keep one Gateway endpoint and choose a backend through the OpenAI
+`model` field. The provider's current API key is owned by one model; the
+`plugin-user-management` path is intended to own additional consumer keys and
+multi-model grants.
+
+**Gap to close:** complete cross-model grant management, key expiry/rotation,
+and a first-class organization/team policy model.
 
 ---
 
@@ -141,7 +168,8 @@ namespaces) can reach `ClusterIP` workloads.
 
 ## 4.7 Auditability and traceability
 
-**Status:** Gap.
+**Status:** Partial — the authenticated API key ID reaches Gateway metrics, but
+persistent call audit and access logs are not wired.
 
 As a compliance engineer, I want every model call attributable to a consumer with
 an audit trail, so that I can answer "who called which model with what" for
@@ -152,5 +180,6 @@ reviews and incidents.
 - Access logs (consumer, model, timestamp, decision) are emitted to a sink.
 - Guardrail/judge decisions appear in the same trail.
 
-**Gap to close:** structured access/audit logging at the gateway, tied to the
-auth identity from 4.1.
+**Gap to close:** structured access/audit logging tied to the key ID and model,
+with retention and redaction. `plugin-audit` covers OpenEverest control-plane
+events; inference calls need a separate data-plane pipeline.

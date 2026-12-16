@@ -106,8 +106,7 @@ render into `spec.uiSchema.llm.modelCatalog`; no field on the Instance.
 
 ## 1.5 See health and basic metrics for my deployment
 
-**Status:** Partial — vLLM/KServe expose Prometheus metrics; the provider does
-not yet ship a `ServiceMonitor` or dashboards.
+**Status:** Supported (monitoring contract).
 
 As a developer, I want request rate, latency, and error/health signals for my
 model out of the box, so that I know it is serving and can debug slow calls.
@@ -115,12 +114,18 @@ model out of the box, so that I know it is serving and can debug slow calls.
 **Acceptance criteria**
 - The workload exposes a Prometheus `/metrics` endpoint (vLLM: throughput,
   latency, queue; predictor: request count/latency).
-- A scrape target (`ServiceMonitor`/`PodMonitor`) is created when metrics are
-  enabled, so Prometheus discovers the workload without manual wiring.
+- A bound `MonitoringDestination` causes its monitoring integration to create
+  the scrape target from the endpoint the provider publishes.
 - Readiness/liveness is reflected in the Instance status.
 
-**Gap to close:** an opt-in `metrics.enabled` on the component that emits a
-`ServiceMonitor` and, ideally, a starter Grafana dashboard per topology.
+**Provider mapping** — the provider publishes native vLLM/model-server endpoint
+metadata in `Instance.status.monitoring.sources`. Enable or disable publication
+with the topology's `enableMetrics` field, then list a monitoring destination
+under `spec.monitoring.destinations`. The monitoring integration owns the
+`ServiceMonitor`/`PodMonitor` or equivalent scraper. `plugin-metrics` and the
+chart's optional Grafana dashboards consume these sources.
+
+**Remaining gap:** no production alert/SLO package or end-to-end call audit yet.
 
 ---
 
