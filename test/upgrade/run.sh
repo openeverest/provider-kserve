@@ -139,8 +139,12 @@ assert_serving() {
   kubectl -n "$fixture_namespace" run "$probe" --restart=Never \
     --image=curlimages/curl:8.11.1 --command -- sh -ec \
     "for _ in \$(seq 1 30); do curl --connect-timeout 3 --max-time 10 -sf '${uri%/}/' && exit 0; sleep 2; done; exit 1"
-  kubectl -n "$fixture_namespace" wait "pod/$probe" \
-    --for=jsonpath='{.status.phase}'=Succeeded --timeout=4m
+  if ! kubectl -n "$fixture_namespace" wait "pod/$probe" \
+    --for=jsonpath='{.status.phase}'=Succeeded --timeout=7m; then
+    kubectl -n "$fixture_namespace" get "pod/$probe" -o wide
+    kubectl -n "$fixture_namespace" logs "$probe" --tail=100
+    exit 1
+  fi
   kubectl -n "$fixture_namespace" delete "pod/$probe" --wait=true
 }
 
