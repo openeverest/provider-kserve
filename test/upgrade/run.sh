@@ -13,7 +13,7 @@ instance_name=upgrade-custom-predictor
 release_name=provider-kserve
 kserve_version="$(jq -r '.current.kserve.chart' "$root/compatibility.json")"
 snapshot_dir="$(mktemp -d)"
-trap 'rm -f "$snapshot_dir"/*.json; rmdir "$snapshot_dir"' EXIT
+trap 'rm -f "$snapshot_dir"/*; rmdir "$snapshot_dir"' EXIT
 
 snapshot_instance() {
   kubectl -n "$fixture_namespace" get "instance/$instance_name" -o json |
@@ -46,14 +46,41 @@ snapshot_connection_secret() {
 
 snapshot_shared_objects() {
   kubectl get clusterservingruntime,clusterstoragecontainer \
-    -o json | jq -S '[.items[] | {apiVersion, kind, name: .metadata.name, spec}] | sort_by(.kind, .name)' \
+    -o json | jq -S '[.items[] | {kind, name: .metadata.name, uid: .metadata.uid}] | sort_by(.kind, .name)' \
     > "$snapshot_dir/shared-objects.json"
   kubectl get llminferenceserviceconfig -n "$release_namespace" \
-    -o json | jq -S '[.items[] | {name: .metadata.name, spec}] | sort_by(.name)' \
+    -o json | jq -S '[.items[] | {name: .metadata.name, uid: .metadata.uid}] | sort_by(.name)' \
     > "$snapshot_dir/llm-presets.json"
   kubectl get clusterinstancepreset \
     -o json | jq -S '[.items[] | select(.spec.providerRef.name == "provider-kserve") | {name: .metadata.name, spec}] | sort_by(.name)' \
     > "$snapshot_dir/presets.json"
+}
+
+expected_llm_preset_names() {
+  for file in \
+    "$root/charts/provider-kserve/files/llmisvcconfigs/resources.yaml" \
+    "$root/charts/provider-kserve/files/llmisvcconfigs/worker-pipeline-parallel.yaml"; do
+    awk '
+      /^kind: LLMInferenceServiceConfig$/ { in_config = 1; next }
+      in_config && /^  name: / { print $2; in_config = 0 }
+      /^---$/ { in_config = 0 }
+    ' "$file"
+  done
+  echo kserve-config-llm-cpu
+}
+
+assert_kserve_runtime_versions() {
+  local image
+  while IFS= read -r image; do
+    case "$image" in
+      kserve/*)
+        [[ "$image" == *":$kserve_version" || "$image" == *":${kserve_version}-gpu" ]]
+        ;;
+    esac
+  done < <(
+    kubectl get clusterservingruntime,clusterstoragecontainer -o json |
+      jq -r '.. | objects | .image? // empty'
+  )
 }
 
 echo "Installing released provider-kserve $baseline_version"
@@ -127,6 +154,11 @@ cmp "$snapshot_dir/connection-secret-before.json" "$snapshot_dir/connection-secr
 cmp "$snapshot_dir/shared-objects-before.json" "$snapshot_dir/shared-objects.json"
 cmp "$snapshot_dir/llm-presets-before.json" "$snapshot_dir/llm-presets.json"
 cmp "$snapshot_dir/presets-before.json" "$snapshot_dir/presets.json"
+expected_llm_preset_names | sort -u > "$snapshot_dir/llm-presets-expected-names"
+jq -r '.[].name' "$snapshot_dir/llm-presets.json" | sort -u \
+  > "$snapshot_dir/llm-presets-actual-names"
+cmp "$snapshot_dir/llm-presets-expected-names" "$snapshot_dir/llm-presets-actual-names"
+assert_kserve_runtime_versions
 
 values="$(helm get values "$release_name" -n "$release_namespace" --all -o json)"
 test "$(jq -r '.storageInitializer.resources.limits.memory' <<<"$values")" = 5Gi
