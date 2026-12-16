@@ -62,6 +62,70 @@ snapshot_connection_secret() {
     jq -S '{uid: .metadata.uid, type: .type, data: .data}'
 }
 
+snapshot_crds() {
+  kubectl get customresourcedefinitions -o json |
+    jq -S '[.items[] |
+      select(.spec.group == "serving.kserve.io" or
+        .spec.group == "inference.networking.k8s.io" or
+        .metadata.name == "instances.core.openeverest.io") |
+      {name: .metadata.name, uid: .metadata.uid}] | sort_by(.name)'
+}
+
+snapshot_model_state() {
+  local suffix=$1
+  snapshot_instance "$predictor_instance_name" > "$snapshot_dir/predictor-instance-$suffix.json"
+  snapshot_inference_service > "$snapshot_dir/inference-service-$suffix.json"
+  snapshot_workload > "$snapshot_dir/workload-$suffix.json"
+  snapshot_connection_secret "$predictor_instance_name" > "$snapshot_dir/connection-secret-$suffix.json"
+  snapshot_instance "$llm_instance_name" > "$snapshot_dir/llm-instance-$suffix.json"
+  snapshot_llm_inference_service > "$snapshot_dir/llm-inference-service-$suffix.json"
+  snapshot_llm_workload > "$snapshot_dir/llm-workload-$suffix.json"
+  snapshot_connection_secret "$llm_instance_name" > "$snapshot_dir/llm-connection-secret-$suffix.json"
+}
+
+assert_model_state_matches() {
+  local expected=$1 actual=$2
+  local snapshot
+  for snapshot in \
+    predictor-instance \
+    inference-service \
+    workload \
+    connection-secret \
+    llm-instance \
+    llm-inference-service \
+    llm-workload \
+    llm-connection-secret; do
+    cmp "$snapshot_dir/$snapshot-$expected.json" "$snapshot_dir/$snapshot-$actual.json"
+  done
+}
+
+assert_provider_object_labels() {
+  local resource
+  for resource in \
+    "inferenceservice/$predictor_instance_name" \
+    "llminferenceservice/$llm_instance_name" \
+    "llminferenceserviceconfig/${llm_instance_name}-config"; do
+    kubectl -n "$fixture_namespace" get "$resource" -o json |
+      jq -e --arg provider provider-kserve \
+        --arg instance "$(cut -d/ -f2 <<<"$resource" | sed -E 's/-config$//')" \
+        '.metadata.labels["app.kubernetes.io/managed-by"] == "everest" and
+         .metadata.labels["app.kubernetes.io/instance"] == $instance and
+         .metadata.labels["core.openeverest.io/provider"] == $provider' >/dev/null
+  done
+}
+
+assert_shared_object_labels() {
+  local selector="core.openeverest.io/provider=provider-kserve,app.kubernetes.io/managed-by=Helm"
+  kubectl get clusterservingruntime,clusterstoragecontainer \
+    -l "$selector" -o json |
+    jq -e '.items | length > 0 and all(.[]; .metadata.labels["app.kubernetes.io/name"] == "provider-kserve")' \
+      >/dev/null
+  kubectl get llminferenceserviceconfig -n "$release_namespace" \
+    -l "$selector" -o json |
+    jq -e '.items | length > 0 and all(.[]; .metadata.labels["app.kubernetes.io/instance"] == "provider-kserve")' \
+      >/dev/null
+}
+
 assert_serving() {
   local instance=$1
   local probe="probe-${instance}"
@@ -264,6 +328,90 @@ cmp "$snapshot_dir/llm-presets-before.json" "$snapshot_dir/llm-presets.json"
 cmp "$snapshot_dir/presets-before.json" "$snapshot_dir/presets.json"
 assert_kserve_runtime_versions
 
+echo "Upgrading to candidate again before uninstall recovery"
+helm upgrade "$release_name" "$candidate_chart" \
+  --namespace "$release_namespace" \
+  --reset-then-reuse-values \
+  --set image.repository="$candidate_image_repository" \
+  --set image.tag="$candidate_image_tag" \
+  --set image.pullPolicy=Never \
+  --wait \
+  --timeout 15m
+kubectl rollout status "deployment/$release_name" -n "$release_namespace" --timeout=5m
+for instance in "$predictor_instance_name" "$llm_instance_name"; do
+  kubectl -n "$fixture_namespace" wait "instance/$instance" \
+    --for=condition=Ready \
+    --timeout=5m
+  assert_serving "$instance"
+done
+
+snapshot_model_state recovery-before
+assert_model_state_matches before recovery-before
+snapshot_shared_objects
+cp "$snapshot_dir/shared-objects.json" "$snapshot_dir/shared-objects-recovery-before.json"
+cp "$snapshot_dir/llm-presets.json" "$snapshot_dir/llm-presets-recovery-before.json"
+cp "$snapshot_dir/presets.json" "$snapshot_dir/presets-recovery-before.json"
+snapshot_crds > "$snapshot_dir/crds-recovery-before.json"
+assert_provider_object_labels
+assert_shared_object_labels
+
+echo "Uninstalling candidate while both models are serving"
+helm uninstall "$release_name" \
+  --namespace "$release_namespace" \
+  --wait \
+  --timeout 15m
+if kubectl -n "$release_namespace" get "deployment/$release_name" >/dev/null 2>&1; then
+  echo "provider deployment still exists after uninstall" >&2
+  exit 1
+fi
+for instance in "$predictor_instance_name" "$llm_instance_name"; do
+  kubectl -n "$fixture_namespace" get "instance/$instance" >/dev/null
+  assert_serving "$instance"
+done
+
+snapshot_model_state uninstalled
+assert_model_state_matches recovery-before uninstalled
+snapshot_shared_objects
+cmp "$snapshot_dir/shared-objects-recovery-before.json" "$snapshot_dir/shared-objects.json"
+cmp "$snapshot_dir/llm-presets-recovery-before.json" "$snapshot_dir/llm-presets.json"
+cmp "$snapshot_dir/presets-recovery-before.json" "$snapshot_dir/presets.json"
+snapshot_crds > "$snapshot_dir/crds-uninstalled.json"
+cmp "$snapshot_dir/crds-recovery-before.json" "$snapshot_dir/crds-uninstalled.json"
+assert_shared_object_labels
+
+echo "Reinstalling candidate and adopting surviving resources"
+helm upgrade --install "$release_name" "$candidate_chart" \
+  --namespace "$release_namespace" \
+  --create-namespace \
+  --set cert-manager.enabled=false \
+  --set kserveCRDs.install=false \
+  --set-string storageInitializer.resources.limits.memory=5Gi \
+  --set image.repository="$candidate_image_repository" \
+  --set image.tag="$candidate_image_tag" \
+  --set image.pullPolicy=Never \
+  --wait \
+  --timeout 15m
+kubectl rollout status "deployment/$release_name" -n "$release_namespace" --timeout=5m
+for instance in "$predictor_instance_name" "$llm_instance_name"; do
+  kubectl -n "$fixture_namespace" annotate "instance/$instance" \
+    openeverest.io/reinstall-test="$(date +%s)" --overwrite
+  kubectl -n "$fixture_namespace" wait "instance/$instance" \
+    --for=condition=Ready \
+    --timeout=5m
+  assert_serving "$instance"
+done
+
+snapshot_model_state reinstalled
+assert_model_state_matches recovery-before reinstalled
+snapshot_shared_objects
+cmp "$snapshot_dir/shared-objects-recovery-before.json" "$snapshot_dir/shared-objects.json"
+cmp "$snapshot_dir/llm-presets-recovery-before.json" "$snapshot_dir/llm-presets.json"
+cmp "$snapshot_dir/presets-recovery-before.json" "$snapshot_dir/presets.json"
+snapshot_crds > "$snapshot_dir/crds-reinstalled.json"
+cmp "$snapshot_dir/crds-recovery-before.json" "$snapshot_dir/crds-reinstalled.json"
+assert_provider_object_labels
+assert_shared_object_labels
+
 for instance in "$predictor_instance_name" "$llm_instance_name"; do
   kubectl -n "$fixture_namespace" delete "instance/$instance" --wait=true --timeout=5m
 done
@@ -272,4 +420,4 @@ kubectl -n "$fixture_namespace" wait "inferenceservice/$predictor_instance_name"
 kubectl -n "$fixture_namespace" wait "llminferenceservice/$llm_instance_name" \
   --for=delete --timeout=3m
 
-echo "Upgrade and rollback preserved both serving paths, connection Secrets, and Helm/KServe resource identity."
+echo "Upgrade, rollback, uninstall, and reinstall preserved both serving paths and resource identity."

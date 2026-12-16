@@ -170,13 +170,45 @@ helm uninstall provider-kserve --namespace everest-system
 ```
 
 Uninstalling the chart does **not** delete running `Instance` resources, the KServe CRDs, or
-the `ClusterServingRuntime`s and `ClusterStorageContainer` the hook Job applied.
-See [KServe CRDs](#kserve-crds).
+the `ClusterServingRuntime`s and `ClusterStorageContainer` the hook Job applied. Existing
+predictor and LLM workloads keep running and their connection Secrets keep the same
+credentials and endpoints. Reinstalling the provider adopts those resources; it does not
+create replacements. See [KServe CRDs](#kserve-crds).
 
 Uninstall hooks remove what the bundled controllers would otherwise leave stuck in
 `Terminating`: the AI Gateway `Gateway`/`GatewayClass` (and its load balancer), and the LLM
 presets. If any `LLMInferenceService` still exists, the presets are kept, so delete the
 `Instance`s first when you also plan to delete the release namespace.
+
+While the provider is absent, OpenEverest reports `ProviderNotFound` for the affected
+`Instance`s. That warning means the objects are no longer being reconciled: existing
+workloads can continue serving, but edits, recovery from failure, and scaling are not
+processed until the provider is reinstalled. This is the supported recovery behavior shown
+by the CLI and UI; the warning does not indicate that model resources were deleted.
+
+Inventory before uninstall:
+
+```bash
+helm get manifest provider-kserve --namespace everest-system > provider-kserve-manifest.yaml
+helm template provider-kserve ./charts/provider-kserve \
+  --namespace everest-system > provider-kserve-rendered.yaml
+
+# Hook-applied shared objects are outside the Helm release manifest.
+kubectl get clusterservingruntime,clusterstoragecontainer \
+  -l core.openeverest.io/provider=provider-kserve
+kubectl get llminferenceserviceconfig -n everest-system \
+  -l core.openeverest.io/provider=provider-kserve
+
+# Instance-owned serving resources carry the OpenEverest ownership labels.
+kubectl get inferenceservice,llminferenceservice,service,secret -A \
+  -l core.openeverest.io/provider=provider-kserve
+```
+
+The chart release and its bundled controllers, admission service, RBAC, and optional shared
+AI Gateway are removed by Helm. The `Instance`, connection Secret, KServe serving resources,
+their workloads, shared CRDs, shared runtimes, and in-use LLM presets remain. To remove a
+model, delete its `Instance` before or after reinstall and let its owner references garbage
+collect the model resources.
 
 ## Usage
 
@@ -1331,10 +1363,11 @@ and code generation are documented once for all providers in
   request.
 - **Upgrade tests** — [.github/workflows/upgrade.yaml](.github/workflows/upgrade.yaml)
   installs the latest published provider chart, creates serving predictor and LLM
-  Instances, upgrades with `--reset-then-reuse-values`, then rolls back to the baseline
-  revision. It compares Instance and KServe identities/specs, workloads, connection
-  Secrets, serving endpoints, shared objects and presets after each transition, verifies
-  deletion, and checks that user Helm values survive.
+  Instances, upgrades with `--reset-then-reuse-values`, rolls back to the baseline revision,
+  then uninstalls and reinstalls the candidate. It compares Instance and KServe identities
+  and specs, workloads, connection Secrets, serving endpoints, CRDs, shared objects, and
+  presets after each transition, verifies deletion, and checks that user Helm values
+  survive.
 - **E2E tests** — chainsaw suites under [test/e2e/](test/e2e/): a real model taken to a
   serving state. Minutes per test, so they are manually gated rather than run per PR.
 - **CI** — [.github/workflows/build.yaml](.github/workflows/build.yaml),

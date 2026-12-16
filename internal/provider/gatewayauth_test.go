@@ -13,6 +13,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+
+	"github.com/openeverest/provider-kserve/internal/common"
 )
 
 func keySecret(namespace, name, id, value, models string) corev1.Secret {
@@ -93,6 +95,11 @@ func TestBuildGatewayAuthPolicy(t *testing.T) {
 
 	t.Run("denies everything without keys", func(t *testing.T) {
 		policy := buildGatewayAuthPolicy("gw-api-keys", "gw", "gw-ns", nil)
+		labels := policy.GetLabels()
+		if labels[managedByLabel] != common.ProviderName ||
+			labels["core.openeverest.io/provider"] != common.ProviderName {
+			t.Fatalf("policy labels = %v", labels)
+		}
 		authorization, _, _ := unstructured.NestedMap(policy.Object, "spec", "authorization")
 		if authorization["defaultAction"] != "Deny" || authorization["rules"] != nil {
 			t.Fatalf("authorization = %v, want deny-all", authorization)
@@ -122,6 +129,18 @@ func TestBuildGatewayAuthPolicy(t *testing.T) {
 			t.Fatalf("apiKeyAuth = %v", apiKeyAuth)
 		}
 	})
+}
+
+func TestBuildGatewayCredentialsOwnershipLabels(t *testing.T) {
+	t.Parallel()
+
+	credentials := buildGatewayCredentials("gw-api-keys", "gw-ns", "placeholder", nil)
+	labels := credentials.GetLabels()
+	if labels[managedByLabel] != common.ProviderName ||
+		labels["core.openeverest.io/provider"] != common.ProviderName ||
+		labels[gatewayCredentialsLabel] != "true" {
+		t.Fatalf("credentials labels = %v", labels)
+	}
 }
 
 func TestGatewayAuthReconcile(t *testing.T) {
