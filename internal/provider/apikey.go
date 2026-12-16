@@ -9,14 +9,12 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
-
-	"github.com/openeverest/provider-kserve/internal/common"
 )
 
 // The credential Secret layout follows Authorino's API key format (api_key
@@ -138,11 +136,10 @@ func setAIGatewayKeyFields(c *controller.Context, secret *corev1.Secret) error {
 	if secret.Labels == nil {
 		secret.Labels = map[string]string{}
 	}
+	setInstanceObjectLabels(c, secret)
 	secret.Labels[aiGatewayKeyLabel] = "true"
 	secret.Labels[aiGatewayKeyOwnerKindLabel] = aiGatewayKeyOwnerKindInstance
 	secret.Labels[aiGatewayKeyOwnerNameLabel] = c.Name()
-	secret.Labels[managedByLabel] = common.ProviderName
-
 	if secret.Annotations == nil {
 		secret.Annotations = map[string]string{}
 	}

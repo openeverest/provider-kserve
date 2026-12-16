@@ -22,6 +22,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
+	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+
 	"github.com/openeverest/provider-kserve/internal/common"
 )
 
@@ -273,10 +275,7 @@ func buildGatewayCredentials(name, namespace, placeholder string, keys []gateway
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: namespace,
-			Labels: map[string]string{
-				managedByLabel:          common.ProviderName,
-				gatewayCredentialsLabel: "true",
-			},
+			Labels:    gatewayObjectLabels(gatewayCredentialsLabel, "true"),
 		},
 		Type: corev1.SecretTypeOpaque,
 		Data: data,
@@ -330,5 +329,18 @@ func buildGatewayAuthPolicy(name, gatewayName, namespace string, keys []gatewayK
 		},
 	}}
 	policy.SetGroupVersionKind(securityPolicyGVK)
+	policy.SetLabels(gatewayObjectLabels())
 	return policy
+}
+
+func gatewayObjectLabels(extra ...string) map[string]string {
+	labels := map[string]string{
+		managedByLabel:                common.ProviderName,
+		controller.ProviderLabel:      common.ProviderName,
+		"app.kubernetes.io/component": "ai-gateway-auth",
+	}
+	for i := 0; i+1 < len(extra); i += 2 {
+		labels[extra[i]] = extra[i+1]
+	}
+	return labels
 }

@@ -130,6 +130,11 @@ spec:
               # over webhook-owned fields. CRDs remain strict server-side apply.
               for attempt in $(seq 1 30); do
                 if kubectl apply -f /objects/objects.yaml; then
+                  kubectl label --overwrite -f /objects/objects.yaml \
+                    app.kubernetes.io/managed-by={{ .Release.Service }} \
+                    app.kubernetes.io/name={{ include "provider-kserve.name" . }} \
+                    app.kubernetes.io/instance={{ .Release.Name }} \
+                    core.openeverest.io/provider={{ .Values.provider.name }}
                   exit 0
                 fi
                 echo "Attempt ${attempt} failed (webhook not ready?), retrying in 10s"

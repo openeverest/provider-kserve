@@ -99,6 +99,9 @@ func TestEnsureAIGatewayKey(t *testing.T) {
 	if created.Labels[aiGatewayKeyLabel] != "true" ||
 		created.Labels[aiGatewayKeyOwnerKindLabel] != aiGatewayKeyOwnerKindInstance ||
 		created.Labels[aiGatewayKeyOwnerNameLabel] != "llama" ||
+		created.Labels[managedByLabel] != "everest" ||
+		created.Labels["app.kubernetes.io/instance"] != "llama" ||
+		created.Labels[controller.ProviderLabel] != common.ProviderName ||
 		created.Annotations[aiGatewayModelsAnnotation] != "ns/llama" {
 		t.Fatalf("key metadata = %v / %v", created.Labels, created.Annotations)
 	}

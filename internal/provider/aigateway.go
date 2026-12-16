@@ -86,12 +86,14 @@ func syncAIGateway(c *controller.Context, modelName string, tokenLimit *int32, b
 	}
 
 	for _, backend := range backends {
+		setInstanceObjectLabels(c, backend)
 		if err := common.Apply(c.Context(), c.Client(), c.Instance(), backend); err != nil {
 			return fmt.Errorf("applying ai gateway %s: %w", backend.GetKind(), err)
 		}
 	}
 
 	route := buildAIGatewayRoute(c.Name(), c.Instance().Namespace, modelName, gatewayName, gatewayNamespace, backendRef)
+	setInstanceObjectLabels(c, route)
 	if err := common.Apply(c.Context(), c.Client(), c.Instance(), route); err != nil {
 		return fmt.Errorf("applying ai gateway route: %w", err)
 	}
@@ -101,10 +103,25 @@ func syncAIGateway(c *controller.Context, modelName string, tokenLimit *int32, b
 	}
 
 	policy := buildTokenRateLimitPolicy(c.Name(), c.Instance().Namespace, modelName, tokenLimit)
+	setInstanceObjectLabels(c, policy)
 	if err := common.Apply(c.Context(), c.Client(), c.Instance(), policy); err != nil {
 		return fmt.Errorf("applying ai gateway token rate limit: %w", err)
 	}
 	return nil
+}
+
+func setInstanceObjectLabels(c *controller.Context, objects ...metav1.Object) {
+	labels := c.ObjectMeta(c.Name()).Labels
+	for _, obj := range objects {
+		current := obj.GetLabels()
+		for key, value := range labels {
+			if current == nil {
+				current = make(map[string]string, len(labels))
+			}
+			current[key] = value
+		}
+		obj.SetLabels(current)
+	}
 }
 
 func cleanupAIGateway(c *controller.Context) error {

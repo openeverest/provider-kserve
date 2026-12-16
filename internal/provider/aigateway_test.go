@@ -6,8 +6,11 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 
+	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/definition/topologies/llm"
+	"github.com/openeverest/provider-kserve/internal/common"
 )
 
 func TestAIGatewayInstanceReferencesGeneratedRoute(t *testing.T) {
@@ -151,6 +154,20 @@ func TestBuildAIGatewayRoute(t *testing.T) {
 	costs, found, err := unstructured.NestedSlice(route.Object, "spec", "llmRequestCosts")
 	if err != nil || !found || len(costs) != 3 {
 		t.Fatalf("llmRequestCosts = %#v, found %t, err %v", costs, found, err)
+	}
+}
+
+func TestSetInstanceObjectLabels(t *testing.T) {
+	t.Parallel()
+
+	route := buildAIGatewayRoute("llama", "ns", "llama", "shared", "gateway-system", inferencePoolBackendRef("llama"))
+	setInstanceObjectLabels(keyContext(t, nil), route)
+
+	labels := route.GetLabels()
+	if labels[managedByLabel] != "everest" ||
+		labels["app.kubernetes.io/instance"] != "llama" ||
+		labels[controller.ProviderLabel] != common.ProviderName {
+		t.Fatalf("ownership labels = %v", labels)
 	}
 }
 
