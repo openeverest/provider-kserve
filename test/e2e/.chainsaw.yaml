@@ -3,8 +3,9 @@
 # serving state. Timeouts are minutes, not seconds, because these tests wait on
 # image pulls and model downloads rather than on a controller writing a CR.
 #
-# Pull requests are explicitly gated with the run-e2e label. The complete suite
-# runs on main and before a release because these model workloads are expensive.
+# The pinned CPU LLM suite runs on main, labeled pull requests, and before
+# releases. The complete suite, including unpinned predictor models, is
+# available through workflow_dispatch because model-host availability varies.
 apiVersion: chainsaw.kyverno.io/v1alpha2
 kind: Configuration
 metadata:

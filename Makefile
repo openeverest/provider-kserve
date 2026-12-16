@@ -192,16 +192,24 @@ test-reconcile: ## Run the fast reconcile tests (chainsaw) against a running clu
 test-upgrade: helm-deps ## Upgrade the released chart to the current chart without changing workloads.
 	@UPGRADE_BASELINE_VERSION="$(UPGRADE_BASELINE_VERSION)" ./test/upgrade/run.sh
 
-.PHONY: test-e2e
-test-e2e: ## Run the e2e tests (chainsaw). Slow: real models, real serving.
+.PHONY: test-e2e-predictors
+test-e2e-predictors: ## Run the existing real predictor E2E suites.
 	. ./test/vars.sh && \
 		test_dirs=$$(find ./test/e2e -mindepth 2 -maxdepth 2 -name chainsaw-test.yaml \
 			! -path './test/e2e/llm-cpu/*' -exec dirname {} \; | sort) && \
 		chainsaw test --config ./test/e2e/.chainsaw.yaml \
 			--report-name chainsaw-report-e2e-predictors $$test_dirs
+
+.PHONY: test-e2e-llm-cpu
+test-e2e-llm-cpu: ## Run the pinned CPU LLM serving and failure E2E suite.
 	. ./test/vars.sh && \
 		chainsaw test --config ./test/e2e/.chainsaw.yaml \
 			--report-name chainsaw-report-e2e-llm-cpu ./test/e2e/llm-cpu
+
+.PHONY: test-e2e
+test-e2e: ## Run all e2e tests (chainsaw). Slow: real models, real serving.
+	$(MAKE) test-e2e-predictors
+	$(MAKE) test-e2e-llm-cpu
 
 ##@ Local Development Cluster
 
