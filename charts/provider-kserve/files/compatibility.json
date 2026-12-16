@@ -48,8 +48,8 @@
         "version": "v0.21.0",
         "chartDependency": "kserve-llmisvc-resources",
         "ownership": "provider-managed by default; may be managed externally",
-        "tested": false,
-        "notes": "Reconciliation is covered, but a real LLM serving E2E is not yet part of the release evidence."
+        "tested": true,
+        "notes": "Real CPU vLLM serving, OpenAI traffic, rollout/restart preservation, and workload failure status are covered by the main/release E2E suite."
       },
       {
         "name": "Gateway API",

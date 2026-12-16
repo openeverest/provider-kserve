@@ -1,9 +1,16 @@
 name: E2E Tests
 
-# Manually gated: never runs on every PR push. Maintainers add the `run-e2e`
-# label when the change is worth ~10-20 minutes of runner time, or dispatch
-# from the Actions tab on a chosen branch.
+# Runs automatically on main and as a release gate. Pull requests remain
+# explicitly gated: maintainers add `run-e2e` or dispatch a chosen branch.
 on:
+  push:
+    branches:
+      - main
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       branch:
@@ -25,14 +32,14 @@ env:
 jobs:
   e2e:
     name: E2E Tests
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-e2e'
+    if: github.event_name != 'pull_request' || github.event.label.name == 'run-e2e'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || github.event.pull_request.head.sha }}
+          ref: ${{ inputs.ref || inputs.branch || github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0

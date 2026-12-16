@@ -1,0 +1,192 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: llm-cpu
+spec:
+  description: |
+    Serve the pinned SmolLM2-135M-Instruct CPU model through the OpenAI API,
+    prove that a pod restart and resource rollout retain the connection Secret,
+    and expose model-download and runtime-image failures through Instance status.
+  catch:
+    - script:
+        content: |
+          kubectl -n "$NAMESPACE" get instance,llminferenceservice,deployment,pod -o wide
+          kubectl -n "$NAMESPACE" describe instance
+          kubectl -n "$NAMESPACE" logs -l core.openeverest.io/component=llmEngine --all-containers --tail=100
+  steps:
+    - name: ready
+      try:
+        - apply:
+            file: 00-instance.yaml
+        - assert:
+            file: 00-assert-ready.yaml
+
+    - name: infer-restart-rollout
+      try:
+        - script:
+            content: |
+              set -eu
+
+              instance=test-llm-smollm
+              model=smollm2-135m
+              selector="core.openeverest.io/instance=${instance},core.openeverest.io/component=llmEngine"
+              state_dir=$(mktemp -d)
+              trap 'rm -f "$state_dir"/*; rmdir "$state_dir"' EXIT
+
+              connection_snapshot() {
+                secret=$(kubectl -n "$NAMESPACE" get "instance/$instance" -o jsonpath='{.status.connectionSecretRef.name}')
+                kubectl -n "$NAMESPACE" get "secret/$secret" -o json |
+                  jq -S '{uid: .metadata.uid, type: .type, data: .data}'
+              }
+
+              probe_openai() {
+                secret=$(kubectl -n "$NAMESPACE" get "instance/$instance" -o jsonpath='{.status.connectionSecretRef.name}')
+                uri=$(kubectl -n "$NAMESPACE" get "secret/$secret" -o jsonpath='{.data.uri}' | base64 -d)
+                authority=${uri#*://}
+                authority=${authority%%/*}
+                service=${authority%%.*}
+                case "$authority" in
+                  *:*) remote_port=${authority##*:} ;;
+                  *) remote_port=80 ;;
+                esac
+                local_port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+                log="$state_dir/port-forward.log"
+                kubectl -n "$NAMESPACE" port-forward "service/$service" "$local_port:$remote_port" >"$log" 2>&1 &
+                port_forward_pid=$!
+                probe_rc=0
+                python3 - "$local_port" "$model" <<'PY' || probe_rc=$?
+              import json
+              import sys
+              import time
+              import urllib.error
+              import urllib.request
+
+              port, model = sys.argv[1:]
+              base = f"http://127.0.0.1:{port}/v1"
+
+              def request(path, payload=None):
+                  data = None if payload is None else json.dumps(payload).encode()
+                  req = urllib.request.Request(
+                      base + path,
+                      data=data,
+                      headers={"Content-Type": "application/json"},
+                  )
+                  return json.load(urllib.request.urlopen(req, timeout=30))
+
+              last = None
+              for _ in range(60):
+                  try:
+                      models = request("/models")
+                      ids = [item["id"] for item in models["data"]]
+                      if model not in ids:
+                          raise AssertionError(f"{model} missing from /v1/models: {ids}")
+                      chat = request(
+                          "/chat/completions",
+                          {
+                              "model": model,
+                              "messages": [{"role": "user", "content": "Say hello in one short sentence."}],
+                              "max_tokens": 16,
+                              "temperature": 0,
+                          },
+                      )
+                      content = chat["choices"][0]["message"]["content"]
+                      if not isinstance(content, str) or not content.strip():
+                          raise AssertionError(f"empty chat completion: {chat}")
+                      print(json.dumps({"models": ids, "completion": content}))
+                      break
+                  except Exception as exc:
+                      last = exc
+                      time.sleep(2)
+              else:
+                  raise last
+              PY
+                kill "$port_forward_pid" 2>/dev/null || true
+                wait "$port_forward_pid" 2>/dev/null || true
+                if [ "$probe_rc" -ne 0 ]; then
+                  cat "$log"
+                  return "$probe_rc"
+                fi
+              }
+
+              wait_for_new_ready_pod() {
+                previous_uid=$1
+                for attempt in $(seq 1 120); do
+                  pod=$(kubectl -n "$NAMESPACE" get pod -l "$selector" --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+                  uid=$(kubectl -n "$NAMESPACE" get pod -l "$selector" --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.uid}' 2>/dev/null || true)
+                  if [ -n "$pod" ] && [ -n "$uid" ] && [ "$uid" != "$previous_uid" ]; then
+                    if kubectl -n "$NAMESPACE" wait "pod/$pod" --for=condition=Ready --timeout=10s >/dev/null 2>&1; then
+                      echo "$uid"
+                      return 0
+                    fi
+                  fi
+                  sleep 2
+                done
+                return 1
+              }
+
+              instance_uid=$(kubectl -n "$NAMESPACE" get "instance/$instance" -o jsonpath='{.metadata.uid}')
+              connection_snapshot >"$state_dir/connection-before.json"
+              probe_openai
+
+              old_pod=$(kubectl -n "$NAMESPACE" get pod -l "$selector" -o jsonpath='{.items[0].metadata.name}')
+              old_pod_uid=$(kubectl -n "$NAMESPACE" get "pod/$old_pod" -o jsonpath='{.metadata.uid}')
+              kubectl -n "$NAMESPACE" delete "pod/$old_pod" --wait=true
+              restarted_pod_uid=$(wait_for_new_ready_pod "$old_pod_uid")
+              kubectl -n "$NAMESPACE" wait "instance/$instance" --for=condition=Ready --timeout=5m >/dev/null
+              connection_snapshot >"$state_dir/connection-restart.json"
+              cmp "$state_dir/connection-before.json" "$state_dir/connection-restart.json"
+              probe_openai
+
+              kubectl -n "$NAMESPACE" patch "instance/$instance" --type=merge \
+                -p '{"spec":{"components":{"llmEngine":{"resources":{"limits":{"memory":"5Gi"}}}}}}'
+              rolled_pod_uid=$(wait_for_new_ready_pod "$restarted_pod_uid")
+              kubectl -n "$NAMESPACE" wait "instance/$instance" --for=condition=Ready --timeout=5m >/dev/null
+              test "$rolled_pod_uid" != "$restarted_pod_uid"
+              test "$(kubectl -n "$NAMESPACE" get "instance/$instance" -o jsonpath='{.metadata.uid}')" = "$instance_uid"
+              connection_snapshot >"$state_dir/connection-rollout.json"
+              cmp "$state_dir/connection-before.json" "$state_dir/connection-rollout.json"
+              probe_openai
+            check:
+              ($error): ~
+
+    - name: model-load-failure
+      try:
+        - apply:
+            file: 10-invalid-model.yaml
+        - script:
+            content: |
+              set -eu
+              instance=test-llm-missing-model
+              for attempt in $(seq 1 120); do
+                state=$(kubectl -n "$NAMESPACE" get "instance/$instance" -o json |
+                  jq -r '[.status.conditions[]? | select(.type == "PodsReady")][0] // empty')
+                if [ -n "$state" ] && [ "$(printf '%s\n' "$state" | jq -r '.reason')" = CrashLoopBackOff ]; then
+                  echo "$state"
+                  exit 0
+                fi
+                sleep 2
+              done
+              kubectl -n "$NAMESPACE" get "instance/$instance" -o yaml
+              kubectl -n "$NAMESPACE" get pod -l "core.openeverest.io/instance=$instance" -o yaml
+              exit 1
+
+    - name: runtime-failure
+      try:
+        - apply:
+            file: 20-invalid-runtime.yaml
+        - script:
+            content: |
+              set -eu
+              instance=test-llm-missing-runtime
+              for attempt in $(seq 1 120); do
+                state=$(kubectl -n "$NAMESPACE" get "instance/$instance" -o json |
+                  jq -r '[.status.conditions[]? | select(.type == "PodsReady")][0] // empty')
+                if [ -n "$state" ] && [ "$(printf '%s\n' "$state" | jq -r '.reason')" = ImagePullBackOff ]; then
+                  echo "$state"
+                  exit 0
+                fi
+                sleep 2
+              done
+              kubectl -n "$NAMESPACE" get "instance/$instance" -o yaml
+              kubectl -n "$NAMESPACE" get pod -l "core.openeverest.io/instance=$instance" -o yaml
+              exit 1

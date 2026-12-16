@@ -3,8 +3,8 @@
 # serving state. Timeouts are minutes, not seconds, because these tests wait on
 # image pulls and model downloads rather than on a controller writing a CR.
 #
-# This suite is NOT part of the per-PR workflow. It is manually gated - see the
-# e2e workflow issue - because a single test costs 10-20 minutes of runner time.
+# Pull requests are explicitly gated with the run-e2e label. The complete suite
+# runs on main and before a release because these model workloads are expensive.
 apiVersion: chainsaw.kyverno.io/v1alpha2
 kind: Configuration
 metadata:
