@@ -347,6 +347,8 @@ if enable_ai_gateway:
     provider_flags = provider_flags + [
         '--set', 'envoy-gateway.enabled=true',
         '--set-string', 'envoy-gateway.global.imageRegistry=mirror.gcr.io',
+        '--set', 'envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis',
+        '--set-string', 'envoy-gateway.config.envoyGateway.rateLimit.backend.redis.url=10.43.250.250:6379',
         '--set', 'envoy-ai-gateway.enabled=true',
         '--set-string', 'envoy-ai-gateway.controller.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-controller',
         '--set-string', 'envoy-ai-gateway.extProc.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-extproc',
