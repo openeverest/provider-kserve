@@ -43,6 +43,7 @@ metadata:
   name: ai-gateway-redis
   namespace: default
 spec:
+  clusterIP: 10.43.250.250
   selector:
     app: ai-gateway-redis
   ports:

@@ -352,8 +352,6 @@ if enable_ai_gateway:
         '--set', 'aiGateway.tls.issuerRef.name=ai-gateway-selfsigned',
         '--set', 'envoy-gateway.enabled=true',
         '--set-string', 'envoy-gateway.global.imageRegistry=mirror.gcr.io',
-        '--set', 'envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis',
-        '--set', 'envoy-gateway.config.envoyGateway.rateLimit.backend.redis.url=ai-gateway-redis.default.svc.cluster.local:6379',
         '--set', 'envoy-ai-gateway.enabled=true',
         '--set-string', 'envoy-ai-gateway.controller.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-controller',
         '--set-string', 'envoy-ai-gateway.extProc.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-extproc',

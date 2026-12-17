@@ -16,6 +16,18 @@ spec:
           kubectl -n default logs deployment/envoy-ai-gateway-controller --all-containers --tail=150
           kubectl -n default logs deployment/provider-kserve --all-containers --tail=150
   steps:
+    - name: enable-quota
+      try:
+        - script:
+            content: |
+              set -eu
+              helm upgrade provider-kserve ./charts/provider-kserve \
+                --namespace default \
+                --reuse-values \
+                --set envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis \
+                --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.url=10.43.250.250:6379
+              kubectl -n default rollout status deployment/envoy-ratelimit --timeout=5m
+
     - name: preload-model
       try:
         - apply:
