@@ -123,6 +123,13 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
+  e2e:
+    name: Run release E2E gate
+    needs: prepare
+    uses: ./.github/workflows/e2e.yaml
+    with:
+      ref: ${{ github.ref_name }}
+
   create-manifests:
     name: Create multi-arch manifests
     needs: [prepare, build]
@@ -166,7 +173,7 @@ jobs:
 
   release:
     name: Package chart & create release
-    needs: [prepare, create-manifests]
+    needs: [prepare, create-manifests, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

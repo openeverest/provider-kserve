@@ -31,7 +31,7 @@ v0.21.0 exceeds the Go module size limit; its v1alpha2 API is identical to rc1.
 |---|---|---|---|---|
 | cert-manager | `v1.16.2` | required externally by default; may be installed by the chart | Yes | CRDs are required for KServe admission webhook certificates. |
 | KServe InferenceService controllers | `v0.21.0` | provider-managed by default; may be managed externally | Yes | Reconciles predictor InferenceService resources. |
-| KServe LLMInferenceService controllers | `v0.21.0` | provider-managed by default; may be managed externally | No | Reconciliation is covered, but a real LLM serving E2E is not yet part of the release evidence. |
+| KServe LLMInferenceService controllers | `v0.21.0` | provider-managed by default; may be managed externally | Yes | Real CPU vLLM serving, OpenAI traffic, rollout/restart preservation, and workload failure status are covered by the main/release E2E suite. |
 | Gateway API | `v1.6` | required when AI Gateway is enabled; installed from the Envoy Gateway CRD chart in platform-managed flows | No | Required by Envoy Gateway v1.9 and the AI Gateway integration. |
 | Envoy Gateway | `v1.9.2` | optional and off by default; may be provider-managed or external | No | Required for the optional AI Gateway access path. |
 | Envoy AI Gateway CRDs | `v1.2.0` | optional and off by default; may be provider-managed or external | No | Provides the Agent Router/Envoy AI Gateway API group. |

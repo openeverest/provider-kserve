@@ -1,0 +1,28 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: test-llm-missing-runtime
+spec:
+  providerRef:
+    name: provider-kserve
+  version: "0.21"
+  topology:
+    type: llm
+  components:
+    llmEngine:
+      type: vllm
+      replicas: 1
+      resources:
+        limits:
+          cpu: "1"
+          memory: 1Gi
+      parameters:
+        modelURI: pvc://unused/model
+        modelName: missing-runtime
+        computeProfile: cpu
+        disableStorageInitializer: true
+        config: |
+          template:
+            containers:
+              - name: main
+                image: registry.k8s.io/not-a-real-vllm-runtime:v0.0.0-e2e

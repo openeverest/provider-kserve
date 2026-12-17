@@ -1372,13 +1372,21 @@ and code generation are documented once for all providers in
   and specs, workloads, connection Secrets, serving endpoints, CRDs, shared objects, and
   presets after each transition, verifies deletion, and checks that user Helm values
   survive.
-- **E2E tests** — chainsaw suites under [test/e2e/](test/e2e/): a real model taken to a
-  serving state. Minutes per test, so they are manually gated rather than run per PR.
+- **E2E tests** — chainsaw suites under [test/e2e/](test/e2e/) exercise real predictor
+  serving and the CPU `SmolLM2-135M-Instruct` vLLM path. The LLM suite uses a pinned
+  Hugging Face revision, reads the connection Secret, verifies `/v1/models` and chat
+  completions, then proves Pod restart and resource rollout preserve the Secret and
+  endpoint. Separate fixtures verify that model-download and runtime-image failures appear
+  as `Instance` status conditions. Run the pinned CPU gate locally with
+  `make test-e2e-llm-cpu`, or all predictor and LLM suites with `make test-e2e`. The CPU
+  gate runs on `main`, before tagged releases, and on PRs labeled `run-e2e`; the complete
+  suite remains available through workflow dispatch.
 - **CI** — [.github/workflows/build.yaml](.github/workflows/build.yaml),
   [.github/workflows/upgrade.yaml](.github/workflows/upgrade.yaml), and
   [.github/workflows/test.yaml](.github/workflows/test.yaml) run lint, build, unit tests,
   generated-file verification, Helm lint, and each reconcile suite on every pull request. The
-  e2e suite has its own trigger and does not run automatically.
+  pinned CPU LLM gate runs on `main`, before release publication, and when a PR is
+  labeled `run-e2e`; the complete E2E suite is manually dispatched.
 
 ## Troubleshooting
 

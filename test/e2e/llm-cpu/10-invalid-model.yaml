@@ -1,0 +1,24 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: test-llm-missing-model
+spec:
+  providerRef:
+    name: provider-kserve
+  version: "0.21"
+  topology:
+    type: llm
+  components:
+    llmEngine:
+      type: vllm
+      replicas: 1
+      resources:
+        limits:
+          cpu: "1"
+          memory: 4Gi
+      parameters:
+        modelURI: hf://HuggingFaceTB/SmolLM2-135M-Instruct:0000000000000000000000000000000000000000
+        modelName: missing-smollm2
+        computeProfile: cpu
+        engine:
+          maxModelLen: 256

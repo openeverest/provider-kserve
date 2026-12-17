@@ -67,8 +67,9 @@ metadata:
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:
   backoffLimit: 2
-  # Fail the install instead of hanging when the registry is unreachable.
-  activeDeadlineSeconds: 300
+  # The fetch loop can spend a minute per DNS/registry attempt. Keep the Job
+  # deadline aligned with the install timeout so retries can actually complete.
+  activeDeadlineSeconds: 900
   template:
     metadata:
       labels:
