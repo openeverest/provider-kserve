@@ -4,7 +4,7 @@ metadata:
   name: test-gateway-predictor-backend
 type: Opaque
 stringData:
-  api_key: test-backend-key
+  apiKey: test-backend-key
 ---
 apiVersion: core.openeverest.io/v1alpha1
 kind: Instance
@@ -114,4 +114,4 @@ spec:
             valueFrom:
               secretKeyRef:
                 name: test-gateway-predictor-backend
-                key: api_key
+                key: apiKey
