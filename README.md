@@ -581,7 +581,7 @@ envoy-gateway:
         backend:
           type: Redis
           redis:
-            url: valkey.default.svc.cluster.local:6379
+            url: redis://valkey.default.svc.cluster.local:6379
 ```
 
 The rate limit service connects to that single endpoint, so it must accept writes on every

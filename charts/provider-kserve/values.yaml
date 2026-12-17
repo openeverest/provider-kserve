@@ -658,7 +658,7 @@ envoy-gateway:
       #   backend:
       #     type: Redis
       #     redis:
-      #       url: valkey.default.svc.cluster.local:6379
+      #       url: redis://valkey.default.svc.cluster.local:6379
 
 # Envoy AI Gateway controller and CRDs. Off by default; enable together with
 # `envoy-gateway.enabled` (the extension-manager hostname above assumes both

@@ -312,7 +312,7 @@ kubectl -n {1} rollout status deployment/ai-gateway-redis --timeout=5m
 redis_ip=$(kubectl -n {1} get service/ai-gateway-redis -o jsonpath='{{.spec.clusterIP}}')
 test -n "$redis_ip"
 kubectl -n {1} create secret generic ai-gateway-redis \
-  --from-literal="url=$redis_ip:6379" \
+  --from-literal="url=redis://$redis_ip:6379" \
   --dry-run=client -o yaml | kubectl apply -f -
 '''.format(config.main_dir, provider_namespace),
         resource_deps=['cert-manager'],
