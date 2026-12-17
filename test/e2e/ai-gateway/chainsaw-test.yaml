@@ -148,6 +148,7 @@ spec:
                 case "$code" in
                   200) ;;
                   429) quota_hit=true; break ;;
+                  504) ;;
                   *) cat "$state_dir/response.json"; echo "unexpected quota response $code" >&2; exit 1 ;;
                 esac
               done
