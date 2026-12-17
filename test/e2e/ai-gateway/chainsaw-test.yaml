@@ -26,6 +26,10 @@ spec:
                 --reuse-values \
                 --set envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis \
                 --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.url=10.43.250.250:6379
+              for attempt in $(seq 1 60); do
+                kubectl -n default get deployment/envoy-ratelimit >/dev/null 2>&1 && break
+                sleep 2
+              done
               kubectl -n default rollout status deployment/envoy-ratelimit --timeout=5m
 
     - name: preload-model
