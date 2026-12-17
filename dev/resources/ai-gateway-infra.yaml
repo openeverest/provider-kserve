@@ -50,3 +50,40 @@ spec:
     - name: redis
       port: 6379
       targetPort: redis
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: provider-kserve-ai-gateway-inference-pool-reader
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: provider-kserve
+    meta.helm.sh/release-namespace: default
+rules:
+  - apiGroups:
+      - inference.networking.k8s.io
+    resources:
+      - inferencepools
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: provider-kserve-ai-gateway-inference-pool-reader
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: provider-kserve
+    meta.helm.sh/release-namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: provider-kserve-ai-gateway-inference-pool-reader
+subjects:
+  - kind: ServiceAccount
+    name: envoy-gateway
+    namespace: default
