@@ -305,7 +305,16 @@ local_resource(
 if enable_ai_gateway:
     local_resource(
         'ai-gateway-infra',
-        'kubectl apply -f {0}/resources/ai-gateway-infra.yaml'.format(config.main_dir),
+        '''
+set -eu
+kubectl apply -f {0}/resources/ai-gateway-infra.yaml
+kubectl -n {1} rollout status deployment/ai-gateway-redis --timeout=5m
+redis_ip=$(kubectl -n {1} get service/ai-gateway-redis -o jsonpath='{{.spec.clusterIP}}')
+test -n "$redis_ip"
+kubectl -n {1} create secret generic ai-gateway-redis \
+  --from-literal="url=$redis_ip:6379" \
+  --dry-run=client -o yaml | kubectl apply -f -
+'''.format(config.main_dir, provider_namespace),
         resource_deps=['cert-manager'],
         labels=['ai-gateway'],
     )
@@ -348,7 +357,8 @@ if enable_ai_gateway:
         '--set', 'envoy-gateway.enabled=true',
         '--set-string', 'envoy-gateway.global.imageRegistry=mirror.gcr.io',
         '--set', 'envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis',
-        '--set-string', 'envoy-gateway.config.envoyGateway.rateLimit.backend.redis.url=ai-gateway-redis.default.svc.cluster.local:6379',
+        '--set-string', 'envoy-gateway.config.envoyGateway.rateLimit.backend.redis.urlRef.secretKeyRef.name=ai-gateway-redis',
+        '--set-string', 'envoy-gateway.config.envoyGateway.rateLimit.backend.redis.urlRef.secretKeyRef.key=url',
         '--set', 'envoy-ai-gateway.enabled=true',
         '--set-string', 'envoy-ai-gateway.controller.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-controller',
         '--set-string', 'envoy-ai-gateway.extProc.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-extproc',
