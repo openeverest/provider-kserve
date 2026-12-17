@@ -1,0 +1,51 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: ai-gateway-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-gateway-redis
+  namespace: default
+  labels:
+    app: ai-gateway-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai-gateway-redis
+  template:
+    metadata:
+      labels:
+        app: ai-gateway-redis
+    spec:
+      containers:
+        - name: redis
+          image: mirror.gcr.io/library/redis:7.4-alpine
+          args:
+            - redis-server
+            - --save
+            - ""
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            tcpSocket:
+              port: redis
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-gateway-redis
+  namespace: default
+spec:
+  selector:
+    app: ai-gateway-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis

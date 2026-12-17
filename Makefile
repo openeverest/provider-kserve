@@ -216,6 +216,22 @@ helm-install-crds: ## Install/upgrade platform-owned KServe and GIE CRDs at the 
 		kubectl get crd "$$crd" >/dev/null; \
 	done
 
+.PHONY: helm-install-crds-ai-gateway
+helm-install-crds-ai-gateway: helm-install-crds ## Install KServe/GIE and Gateway API CRDs for AI Gateway E2E.
+	@set -eu; \
+	chart_dir=$$(mktemp -d); \
+	trap 'rm -rf "$$chart_dir"' EXIT; \
+	helm pull oci://mirror.gcr.io/envoyproxy/gateway-helm --version v1.9.2 \
+		--untar --untardir "$$chart_dir"; \
+	kubectl apply --server-side \
+		-f "$$chart_dir/gateway-helm/charts/crds/crds/gatewayapi-crds.yaml"; \
+	for crd in \
+		gatewayclasses.gateway.networking.k8s.io \
+		gateways.gateway.networking.k8s.io \
+		httproutes.gateway.networking.k8s.io; do \
+		kubectl wait "crd/$$crd" --for=condition=Established --timeout=120s; \
+	done
+
 .PHONY: helm-install
 helm-install: helm-deps ## Install the provider using Helm.
 	helm install provider-kserve $(CHART_DIR) --create-namespace
@@ -246,7 +262,8 @@ test-upgrade: helm-deps-required ## Upgrade the released chart to the current ch
 test-e2e-predictors: ## Run the existing real predictor E2E suites.
 	. ./test/vars.sh && \
 		test_dirs=$$(find ./test/e2e -mindepth 2 -maxdepth 2 -name chainsaw-test.yaml \
-			! -path './test/e2e/llm-cpu/*' -exec dirname {} \; | sort) && \
+			! -path './test/e2e/llm-cpu/*' \
+			! -path './test/e2e/ai-gateway/*' -exec dirname {} \; | sort) && \
 		chainsaw test --config ./test/e2e/.chainsaw.yaml \
 			--report-name chainsaw-report-e2e-predictors $$test_dirs
 
@@ -256,10 +273,17 @@ test-e2e-llm-cpu: ## Run the pinned CPU LLM serving and failure E2E suite.
 		chainsaw test --config ./test/e2e/.chainsaw.yaml \
 			--report-name chainsaw-report-e2e-llm-cpu ./test/e2e/llm-cpu
 
+.PHONY: test-e2e-ai-gateway
+test-e2e-ai-gateway: ## Run TLS AI Gateway auth, quota, backend-key, and recovery E2E.
+	. ./test/vars.sh && \
+		chainsaw test --config ./test/e2e/.chainsaw.yaml \
+			--report-name chainsaw-report-e2e-ai-gateway ./test/e2e/ai-gateway
+
 .PHONY: test-e2e
 test-e2e: ## Run all e2e tests (chainsaw). Slow: real models, real serving.
 	$(MAKE) test-e2e-predictors
 	$(MAKE) test-e2e-llm-cpu
+	$(MAKE) test-e2e-ai-gateway
 
 ##@ Local Development Cluster
 

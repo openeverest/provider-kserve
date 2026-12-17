@@ -28,6 +28,7 @@ env:
   K3D_VERSION: v5.8.3
   TILT_VERSION: 0.37.5
   CHAINSAW_VERSION: v0.2.15
+  ENABLE_AI_GATEWAY: "true"
 
 jobs:
   e2e:
@@ -72,6 +73,10 @@ jobs:
       - name: Run CPU LLM release gate
         if: github.event_name != 'workflow_dispatch'
         run: make test-e2e-llm-cpu
+
+      - name: Run AI Gateway release gate
+        if: github.event_name != 'workflow_dispatch'
+        run: make test-e2e-ai-gateway
 
       - name: Run full E2E suite
         if: github.event_name == 'workflow_dispatch'

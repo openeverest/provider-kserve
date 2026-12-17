@@ -1,0 +1,30 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: test-gateway-llm
+status:
+  phase: Provisioned
+  (conditions[?type == 'Ready']):
+    - status: "True"
+  (conditions[?type == 'ConnectionDetailsReady']):
+    - status: "True"
+---
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: test-gateway-predictor
+status:
+  phase: Provisioned
+  (conditions[?type == 'Ready']):
+    - status: "True"
+  (conditions[?type == 'ConnectionDetailsReady']):
+    - status: "True"
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: provider-kserve-ai-gateway
+  namespace: default
+status:
+  (conditions[?type == 'Programmed']):
+    - status: "True"

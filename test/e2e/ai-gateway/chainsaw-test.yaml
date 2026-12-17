@@ -1,0 +1,201 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: ai-gateway
+spec:
+  description: |
+    Exercise the shared TLS AI Gateway with a real CPU LLM and a supported
+    predictor backend. Assert per-model keys, denials, backend-key forwarding,
+    token quota exhaustion, key rotation, and route/credential/TLS recovery.
+  catch:
+    - script:
+        content: |
+          kubectl -n default get gateway,aigatewayroute,securitypolicy,backendtrafficpolicy -o wide
+          kubectl -n "$NAMESPACE" get instance,secret,pod -o wide
+          kubectl -n "$NAMESPACE" describe instance
+          kubectl -n default logs deployment/envoy-ai-gateway-controller --all-containers --tail=150
+          kubectl -n default logs deployment/provider-kserve --all-containers --tail=150
+  steps:
+    - name: preload-model
+      try:
+        - apply:
+            file: ../llm-cpu/00-model-cache.yaml
+        - script:
+            content: |
+              set -eu
+              kubectl -n "$NAMESPACE" wait job/test-llm-model-cache \
+                --for=condition=Complete --timeout=15m
+
+    - name: ready
+      try:
+        - apply:
+            file: 00-instances.yaml
+        - assert:
+            file: 00-assert-ready.yaml
+
+    - name: auth-quota-recovery
+      try:
+        - script:
+            content: |
+              set -eu
+
+              gateway=provider-kserve-ai-gateway
+              hostname=gateway.test
+              llm=test-gateway-llm
+              llm_model=gateway-smollm
+              predictor=test-gateway-predictor
+              predictor_model=test-gateway-predictor
+              state_dir=$(mktemp -d)
+              trap 'rm -f "$state_dir"/*; rmdir "$state_dir"' EXIT
+
+              secret_value() {
+                instance=$1
+                field=$2
+                secret=$(kubectl -n "$NAMESPACE" get "instance/$instance" \
+                  -o jsonpath='{.status.connectionSecretRef.name}')
+                kubectl -n "$NAMESPACE" get "secret/$secret" \
+                  -o jsonpath="{.data.$field}" | base64 -d
+              }
+
+              service=$(kubectl -n default get service \
+                -l "gateway.envoyproxy.io/owning-gateway-name=$gateway" \
+                -o jsonpath='{.items[0].metadata.name}')
+              test -n "$service"
+              port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+              kubectl -n default port-forward "service/$service" "$port:443" \
+                >"$state_dir/port-forward.log" 2>&1 &
+              port_forward_pid=$!
+              trap 'kill "$port_forward_pid" 2>/dev/null || true; wait "$port_forward_pid" 2>/dev/null || true; rm -f "$state_dir"/*; rmdir "$state_dir"' EXIT
+
+              request() {
+                key=$1
+                path=$2
+                body=${3-}
+                output=$4
+                if [ -n "$body" ]; then
+                  curl -k -sS --resolve "$hostname:$port:127.0.0.1" \
+                    -o "$output" -w '%{http_code}' \
+                    -H "Authorization: Bearer $key" \
+                    -H 'Content-Type: application/json' \
+                    -X POST --data "$body" \
+                    "https://$hostname:$port$path"
+                else
+                  curl -k -sS --resolve "$hostname:$port:127.0.0.1" \
+                    -o "$output" -w '%{http_code}' \
+                    -H "Authorization: Bearer $key" \
+                    "https://$hostname:$port$path"
+                fi
+              }
+
+              wait_request() {
+                key=$1
+                path=$2
+                body=$3
+                expected=$4
+                for attempt in $(seq 1 90); do
+                  code=$(request "$key" "$path" "$body" "$state_dir/response.json" || true)
+                  if [ "$code" = "$expected" ]; then
+                    return 0
+                  fi
+                  sleep 2
+                done
+                cat "$state_dir/port-forward.log"
+                cat "$state_dir/response.json" 2>/dev/null || true
+                echo "request never returned $expected (last $code)" >&2
+                return 1
+              }
+
+              llm_key=$(secret_value "$llm" password)
+              predictor_key=$(secret_value "$predictor" password)
+              test "$llm_key" != "$predictor_key"
+              test "$(secret_value "$llm" model)" = "$llm_model"
+              test "$(secret_value "$predictor" model)" = "$predictor_model"
+
+              wait_request "" /v1/models "" 401
+              wait_request invalid-key /v1/models "" 401
+              wait_request "$llm_key" /v1/models "" 200
+              jq -e --arg model "$llm_model" \
+                '.data | map(.id) | index($model) != null' \
+                "$state_dir/response.json" >/dev/null
+
+              predictor_request="{\"model\":\"$predictor_model\",\"messages\":[{\"role\":\"user\",\"content\":\"test backend key\"}],\"max_tokens\":8}"
+              wait_request "$llm_key" /v1/chat/completions "$predictor_request" 403
+              wait_request "$predictor_key" /v1/chat/completions "$predictor_request" 200
+              jq -e '.choices[0].message.content == "backend key forwarded"' \
+                "$state_dir/response.json" >/dev/null
+
+              llm_request="{\"model\":\"$llm_model\",\"messages\":[{\"role\":\"user\",\"content\":\"Say hello\"}],\"max_tokens\":8,\"temperature\":0}"
+              quota_hit=false
+              for attempt in $(seq 1 12); do
+                code=$(request "$llm_key" /v1/chat/completions "$llm_request" "$state_dir/response.json")
+                case "$code" in
+                  200) ;;
+                  429) quota_hit=true; break ;;
+                  *) cat "$state_dir/response.json"; echo "unexpected quota response $code" >&2; exit 1 ;;
+                esac
+              done
+              test "$quota_hit" = true
+
+              old_llm_key=$llm_key
+              old_key_secret=$(kubectl -n "$NAMESPACE" get "secret/$llm-ai-gateway-key" \
+                -o jsonpath='{.metadata.uid}')
+              kubectl -n "$NAMESPACE" delete "secret/$llm-ai-gateway-key"
+              for attempt in $(seq 1 60); do
+                new_uid=$(kubectl -n "$NAMESPACE" get "secret/$llm-ai-gateway-key" \
+                  -o jsonpath='{.metadata.uid}' 2>/dev/null || true)
+                candidate=$(secret_value "$llm" password 2>/dev/null || true)
+                if [ -n "$new_uid" ] && [ "$new_uid" != "$old_key_secret" ] &&
+                    [ -n "$candidate" ] && [ "$candidate" != "$old_llm_key" ]; then
+                  llm_key=$candidate
+                  break
+                fi
+                sleep 2
+              done
+              test "$llm_key" != "$old_llm_key"
+              wait_request "$old_llm_key" /v1/models "" 401
+              wait_request "$llm_key" /v1/models "" 200
+
+              route="$llm-ai-gateway"
+              old_route_uid=$(kubectl -n "$NAMESPACE" get "aigatewayroute/$route" -o jsonpath='{.metadata.uid}')
+              kubectl -n "$NAMESPACE" delete "aigatewayroute/$route"
+              for attempt in $(seq 1 60); do
+                route_uid=$(kubectl -n "$NAMESPACE" get "aigatewayroute/$route" \
+                  -o jsonpath='{.metadata.uid}' 2>/dev/null || true)
+                if [ -n "$route_uid" ] && [ "$route_uid" != "$old_route_uid" ]; then break; fi
+                sleep 2
+              done
+              test -n "$route_uid"
+              test "$route_uid" != "$old_route_uid"
+              wait_request "$llm_key" /v1/models "" 200
+
+              credentials="$gateway-api-keys"
+              old_credentials_uid=$(kubectl -n default get "secret/$credentials" -o jsonpath='{.metadata.uid}')
+              kubectl -n default delete "secret/$credentials"
+              for attempt in $(seq 1 60); do
+                credentials_uid=$(kubectl -n default get "secret/$credentials" \
+                  -o jsonpath='{.metadata.uid}' 2>/dev/null || true)
+                if [ -n "$credentials_uid" ] && [ "$credentials_uid" != "$old_credentials_uid" ]; then break; fi
+                sleep 2
+              done
+              test -n "$credentials_uid"
+              test "$credentials_uid" != "$old_credentials_uid"
+              wait_request "$llm_key" /v1/models "" 200
+
+              tls_secret="$gateway-tls"
+              old_tls_uid=$(kubectl -n default get "secret/$tls_secret" -o jsonpath='{.metadata.uid}')
+              kubectl -n default delete "secret/$tls_secret"
+              for attempt in $(seq 1 90); do
+                tls_uid=$(kubectl -n default get "secret/$tls_secret" \
+                  -o jsonpath='{.metadata.uid}' 2>/dev/null || true)
+                if [ -n "$tls_uid" ] && [ "$tls_uid" != "$old_tls_uid" ]; then break; fi
+                sleep 2
+              done
+              test -n "$tls_uid"
+              test "$tls_uid" != "$old_tls_uid"
+              wait_request "$llm_key" /v1/models "" 200
+
+              kubectl -n "$NAMESPACE" wait "instance/$llm" --for=condition=Ready --timeout=2m >/dev/null
+              kubectl -n "$NAMESPACE" wait "instance/$predictor" --for=condition=Ready --timeout=2m >/dev/null
+              kubectl -n default wait "gateway/$gateway" --for=condition=Programmed --timeout=2m >/dev/null
+            check:
+              ($error): ~

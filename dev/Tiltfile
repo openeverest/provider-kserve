@@ -64,6 +64,7 @@ enable_seaweedfs = str2bool(os.getenv('ENABLE_SEAWEEDFS', 'false'))
 # from dev/resources/ai-gateway-llm.yaml.
 enable_ai_gateway = str2bool(os.getenv('ENABLE_AI_GATEWAY', 'false'))
 helm_deps_target = 'helm-deps' if enable_ai_gateway else 'helm-deps-required'
+helm_crds_target = 'helm-install-crds-ai-gateway' if enable_ai_gateway else 'helm-install-crds'
 
 # Whether to install kube-prometheus-stack (Prometheus + Grafana) and provision
 # the vLLM Grafana dashboard so model metrics are visible end-to-end.
@@ -259,17 +260,26 @@ if install_cert_manager:
         'https://charts.jetstack.io',
         labels=['cert-manager'],
     )
+    cert_manager_flags = [
+        '--create-namespace',
+        '--version', cert_manager_version,
+        '--set', 'crds.enabled=true',
+    ]
+    cert_manager_deps = ['jetstack']
+    if enable_ai_gateway:
+        cert_manager_flags = cert_manager_flags + [
+            '--set', 'config.apiVersion=controller.config.cert-manager.io/v1alpha1',
+            '--set', 'config.kind=ControllerConfiguration',
+            '--set', 'config.enableGatewayAPI=true',
+        ]
+        cert_manager_deps = cert_manager_deps + ['provider-kserve-crds']
     helm_resource(
         'cert-manager',
         'jetstack/cert-manager',
         release_name='cert-manager',
         namespace='cert-manager',
-        flags=[
-            '--create-namespace',
-            '--version', cert_manager_version,
-            '--set', 'crds.enabled=true',
-        ],
-        resource_deps=['jetstack'],
+        flags=cert_manager_flags,
+        resource_deps=cert_manager_deps,
         labels=['cert-manager'],
     )
 
@@ -288,9 +298,17 @@ local_resource(
 
 local_resource(
     'provider-kserve-crds',
-    'make -C {0} helm-install-crds'.format(provider_dir),
+    'make -C {0} {1}'.format(provider_dir, helm_crds_target),
     labels=['provider'],
 )
+
+if enable_ai_gateway:
+    local_resource(
+        'ai-gateway-infra',
+        'kubectl apply -f {0}/resources/ai-gateway-infra.yaml'.format(config.main_dir),
+        resource_deps=['cert-manager'],
+        labels=['ai-gateway'],
+    )
 
 # ===========================
 # Provider: Helm chart
@@ -311,12 +329,15 @@ if install_openeverest:
     provider_resource_deps = provider_resource_deps + ['openeverest', 'openeverest-crds']
 if install_cert_manager:
     provider_resource_deps = provider_resource_deps + ['cert-manager']
+if enable_ai_gateway:
+    provider_resource_deps = provider_resource_deps + ['ai-gateway-infra']
 
 provider_flags = [
     '--create-namespace',
     '--timeout', '15m',
     '--set', 'image.pullPolicy=IfNotPresent',
     '--set', 'securityContext.readOnlyRootFilesystem=false',
+    '--set-string', 'cpuProfile.image=mirror.gcr.io/vllm/vllm-openai-cpu:v0.31.0',
     # The runner installs shared KServe/GIE CRDs before Helm.
     '--set', 'kserveCRDs.install=false',
     # cert-manager is installed as its own release above.
@@ -325,10 +346,17 @@ provider_flags = [
 if enable_ai_gateway:
     provider_flags = provider_flags + [
         '--set', 'aiGateway.enabled=true',
+        '--set', 'aiGateway.gatewayService.type=ClusterIP',
+        '--set', 'aiGateway.tls.enabled=true',
+        '--set', 'aiGateway.tls.hostname=gateway.test',
+        '--set', 'aiGateway.tls.issuerRef.name=ai-gateway-selfsigned',
         '--set', 'envoy-gateway.enabled=true',
+        '--set-string', 'envoy-gateway.global.imageRegistry=mirror.gcr.io',
+        '--set', 'envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis',
+        '--set', 'envoy-gateway.config.envoyGateway.rateLimit.backend.redis.url=ai-gateway-redis.default.svc.cluster.local:6379',
         '--set', 'envoy-ai-gateway.enabled=true',
-        # The local gateway has no TLS; API keys are still required.
-        '--set', 'aiGateway.auth.allowInsecureHTTP=true',
+        '--set-string', 'envoy-ai-gateway.controller.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-controller',
+        '--set-string', 'envoy-ai-gateway.extProc.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-extproc',
     ]
 if enable_metrics:
     # Labeled ConfigMaps for kube-prometheus-stack Grafana sidecar (see

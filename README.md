@@ -1379,8 +1379,11 @@ and code generation are documented once for all providers in
   endpoint. Separate fixtures verify that model-download and runtime-image failures appear
   as `Instance` status conditions. Run the pinned CPU gate locally with
   `make test-e2e-llm-cpu`, or all predictor and LLM suites with `make test-e2e`. The CPU
-  gate runs on `main`, before tagged releases, and on PRs labeled `run-e2e`; the complete
-  suite remains available through workflow dispatch.
+  and AI Gateway gates run on `main`, before tagged releases, and on PRs labeled
+  `run-e2e`; the complete suite remains available through workflow dispatch. The
+  Gateway gate uses self-signed TLS and a port-forwarded `ClusterIP`, verifies LLM and
+  predictor routing, per-model API keys, invalid/wrong-model denial, backend-key
+  forwarding, Redis-backed token quotas, key rotation, and route/Secret/TLS recovery.
 - **CI** — [.github/workflows/build.yaml](.github/workflows/build.yaml),
   [.github/workflows/upgrade.yaml](.github/workflows/upgrade.yaml), and
   [.github/workflows/test.yaml](.github/workflows/test.yaml) run lint, build, unit tests,

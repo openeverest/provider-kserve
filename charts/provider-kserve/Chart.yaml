@@ -58,19 +58,19 @@ dependencies:
   - name: gateway-helm
     alias: envoy-gateway
     version: "v1.9.2"
-    repository: "oci://docker.io/envoyproxy"
+    repository: "oci://mirror.gcr.io/envoyproxy"
     condition: envoy-gateway.enabled
   # Envoy AI Gateway installs its CRDs separately from its controller chart.
   # The project is now Agent Router; chart names and the API group are unchanged.
   - name: ai-gateway-crds-helm
     alias: envoy-ai-gateway-crds
     version: "v1.2.0"
-    repository: "oci://docker.io/envoyproxy"
+    repository: "oci://mirror.gcr.io/envoyproxy"
     condition: envoy-ai-gateway.enabled
   - name: ai-gateway-helm
     alias: envoy-ai-gateway
     version: "v1.2.0"
-    repository: "oci://docker.io/envoyproxy"
+    repository: "oci://mirror.gcr.io/envoyproxy"
     condition: envoy-ai-gateway.enabled
   # Optional LeaderWorkerSet controller for multi-node llm Instances
   # (workerCount). Pinned to the version KServe v0.21 is built against.

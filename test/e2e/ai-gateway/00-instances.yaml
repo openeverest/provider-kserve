@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: test-gateway-predictor-backend
+type: Opaque
+stringData:
+  api_key: test-backend-key
+---
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: test-gateway-llm
+spec:
+  providerRef:
+    name: provider-kserve
+  version: "0.21"
+  topology:
+    type: llm
+    parameters:
+      externalAccess: EnvoyAIGateway
+      tokenLimitPerHour: 1
+  components:
+    llmEngine:
+      type: vllm
+      replicas: 1
+      resources:
+        limits:
+          cpu: "2"
+          memory: 4Gi
+      parameters:
+        modelURI: pvc://test-llm-model-cache/model
+        modelName: gateway-smollm
+        computeProfile: cpu
+        kvCacheSpaceGi: 1
+        engine:
+          maxModelLen: 256
+---
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: test-gateway-predictor
+spec:
+  providerRef:
+    name: provider-kserve
+  version: "0.21"
+  topology:
+    type: predictor
+    parameters:
+      externalAccess: EnvoyAIGateway
+      tokenLimitPerHour: 100
+  components:
+    predictor:
+      type: modelServer
+      replicas: 1
+      resources:
+        limits:
+          cpu: "1"
+          memory: 256Mi
+      parameters:
+        image: mirror.gcr.io/library/python:3.12-alpine
+        command:
+          - python
+        args:
+          - -c
+          - |
+            import json, os
+            from http.server import BaseHTTPRequestHandler, HTTPServer
+            expected = "Bearer " + os.environ["BACKEND_API_KEY"]
+            class Handler(BaseHTTPRequestHandler):
+              def send_json(self, status, body):
+                data = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+              def authorized(self):
+                return self.headers.get("Authorization") == expected
+              def do_GET(self):
+                if self.path == "/health":
+                  return self.send_json(200, {"status": "ok"})
+                if not self.authorized():
+                  return self.send_json(401, {"error": "backend key missing"})
+                if self.path == "/v1/models":
+                  return self.send_json(200, {"object": "list", "data": [{"id": "test-gateway-predictor", "object": "model"}]})
+                return self.send_json(404, {"error": "not found"})
+              def do_POST(self):
+                if not self.authorized():
+                  return self.send_json(401, {"error": "backend key missing"})
+                length = int(self.headers.get("Content-Length", "0"))
+                request = json.loads(self.rfile.read(length) or b"{}")
+                if self.path == "/v1/chat/completions":
+                  model = request.get("model", "test-gateway-predictor")
+                  return self.send_json(200, {
+                    "id": "chatcmpl-test",
+                    "object": "chat.completion",
+                    "model": model,
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": "backend key forwarded"}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 2, "completion_tokens": 2, "total_tokens": 4}
+                  })
+                return self.send_json(404, {"error": "not found"})
+              def log_message(self, fmt, *args):
+                return
+            HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+        port: 8080
+        healthPath: /health
+        openAICompatible: true
+        backendAPIKeySecret: test-gateway-predictor-backend
+        env:
+          - name: BACKEND_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: test-gateway-predictor-backend
+                key: api_key
