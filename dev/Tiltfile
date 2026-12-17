@@ -345,11 +345,6 @@ provider_flags = [
 ]
 if enable_ai_gateway:
     provider_flags = provider_flags + [
-        '--set', 'aiGateway.enabled=true',
-        '--set', 'aiGateway.gatewayService.type=ClusterIP',
-        '--set', 'aiGateway.tls.enabled=true',
-        '--set', 'aiGateway.tls.hostname=gateway.test',
-        '--set', 'aiGateway.tls.issuerRef.name=ai-gateway-selfsigned',
         '--set', 'envoy-gateway.enabled=true',
         '--set-string', 'envoy-gateway.global.imageRegistry=mirror.gcr.io',
         '--set', 'envoy-ai-gateway.enabled=true',
@@ -374,6 +369,30 @@ helm_resource(
     resource_deps=provider_resource_deps,
     labels=['provider'],
 )
+
+if enable_ai_gateway:
+    local_resource(
+        'ai-gateway-activate',
+        '''
+set -eu
+kubectl -n {0} rollout status deployment/envoy-gateway --timeout=5m
+kubectl -n {0} rollout status deployment/ai-gateway-controller --timeout=5m
+for attempt in $(seq 1 60); do
+  endpoint=$(kubectl -n {0} get endpoints/ai-gateway-controller -o jsonpath='{{.subsets[0].addresses[0].ip}}' 2>/dev/null || true)
+  [ -n "$endpoint" ] && break
+  sleep 2
+done
+test -n "$endpoint"
+helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout 15m \
+  --set aiGateway.enabled=true \
+  --set aiGateway.gatewayService.type=ClusterIP \
+  --set aiGateway.tls.enabled=true \
+  --set aiGateway.tls.hostname=gateway.test \
+  --set aiGateway.tls.issuerRef.name=ai-gateway-selfsigned
+'''.format(provider_namespace, chart_dir),
+        resource_deps=['provider-kserve', 'ai-gateway-infra'],
+        labels=['ai-gateway'],
+    )
 
 # ===========================
 # Envoy AI Gateway test model — optional
