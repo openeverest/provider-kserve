@@ -285,15 +285,17 @@ test-e2e: ## Run all e2e tests (chainsaw). Slow: real models, real serving.
 
 ##@ Local Development Cluster
 
+K3D_CONFIG ?= ./dev/k3d_config.yaml
+
 .PHONY: k3d-cluster-up
 k3d-cluster-up: ## Create a local k3d cluster for development.
 	$(info Creating k3d cluster for testing)
-	k3d cluster create --config ./dev/k3d_config.yaml
+	k3d cluster create --config $(K3D_CONFIG)
 
 .PHONY: k3d-cluster-down
 k3d-cluster-down: ## Delete the local k3d cluster.
 	$(info Destroying k3d test cluster)
-	k3d cluster delete --config ./dev/k3d_config.yaml
+	k3d cluster delete --config $(K3D_CONFIG)
 
 .PHONY: k3d-cluster-reset
 k3d-cluster-reset: k3d-cluster-down k3d-cluster-up ## Reset the local k3d cluster.
