@@ -392,11 +392,8 @@ for attempt in $(seq 1 60); do
   sleep 2
 done
 test -n "$endpoint"
-ai_gateway_ip=$(kubectl -n {0} get service/ai-gateway-controller \
-  -o jsonpath='{{.spec.clusterIP}}')
-test -n "$ai_gateway_ip"
 helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout 15m \
-  --set-string envoy-gateway.config.envoyGateway.extensionManager.service.fqdn.hostname="$ai_gateway_ip" \
+  --set-string envoy-gateway.config.envoyGateway.extensionManager.service.fqdn.hostname="$endpoint" \
   --set aiGateway.enabled=true \
   --set aiGateway.gatewayService.type=ClusterIP \
   --set aiGateway.tls.enabled=true \
