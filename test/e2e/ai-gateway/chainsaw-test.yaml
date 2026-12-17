@@ -74,6 +74,12 @@ spec:
                   -o jsonpath="{.data.$field}" | base64 -d
               }
 
+              gateway_deployment=$(kubectl -n default get deployment \
+                -l "gateway.envoyproxy.io/owning-gateway-name=$gateway" \
+                -o jsonpath='{.items[0].metadata.name}')
+              test -n "$gateway_deployment"
+              kubectl -n default rollout status "deployment/$gateway_deployment" --timeout=5m
+
               service=$(kubectl -n default get service \
                 -l "gateway.envoyproxy.io/owning-gateway-name=$gateway" \
                 -o jsonpath='{.items[0].metadata.name}')
