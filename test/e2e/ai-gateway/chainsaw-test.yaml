@@ -11,10 +11,17 @@ spec:
     - script:
         content: |
           kubectl -n default get gateway,aigatewayroute,securitypolicy,backendtrafficpolicy -o wide
+          kubectl -n default describe gateway/provider-kserve-ai-gateway
           kubectl -n "$NAMESPACE" get instance,secret,pod -o wide
           kubectl -n "$NAMESPACE" describe instance
-          kubectl -n default logs deployment/envoy-ai-gateway-controller --all-containers --tail=150
-          kubectl -n default logs deployment/provider-kserve --all-containers --tail=150
+          kubectl -n default logs deployment/envoy-gateway --all-containers --tail=200 || true
+          kubectl -n default logs deployment/ai-gateway-controller --all-containers --tail=200 || true
+          kubectl -n default logs deployment/envoy-ratelimit --all-containers --tail=200 || true
+          kubectl -n default logs -l gateway.envoyproxy.io/owning-gateway-name=provider-kserve-ai-gateway \
+            --all-containers --tail=200 || true
+          kubectl -n default logs -l gateway.envoyproxy.io/owning-gateway-name=provider-kserve-ai-gateway \
+            --container=envoy --previous --tail=200 || true
+          kubectl -n default logs deployment/provider-kserve --all-containers --tail=200 || true
   steps:
     - name: ready-quota
       try:
