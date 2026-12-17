@@ -223,12 +223,10 @@ helm-install-crds-ai-gateway: helm-install-crds ## Install KServe/GIE and Gatewa
 	trap 'rm -rf "$$chart_dir"' EXIT; \
 	helm pull oci://mirror.gcr.io/envoyproxy/gateway-helm --version v1.9.2 \
 		--untar --untardir "$$chart_dir"; \
-	kubectl apply --server-side \
-		-f "$$chart_dir/gateway-helm/charts/crds/crds/gatewayapi-crds.yaml"; \
-	for crd in \
-		gatewayclasses.gateway.networking.k8s.io \
-		gateways.gateway.networking.k8s.io \
-		httproutes.gateway.networking.k8s.io; do \
+	kubectl apply --server-side --recursive \
+		-f "$$chart_dir/gateway-helm/charts/crds/crds"; \
+	for crd in $$(find "$$chart_dir/gateway-helm/charts/crds/crds" -name '*.yaml' \
+		-exec awk '/^  name: .*\\.(k8s\\.io|envoyproxy\\.io)$$/ { print $$2 }' {} +); do \
 		kubectl wait "crd/$$crd" --for=condition=Established --timeout=120s; \
 	done
 
