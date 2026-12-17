@@ -21,7 +21,7 @@ spec:
         - script:
             content: |
               set -eu
-              helm upgrade provider-kserve ./charts/provider-kserve \
+              helm upgrade provider-kserve "$PROVIDER_ROOT_PATH/charts/provider-kserve" \
                 --namespace default \
                 --reuse-values \
                 --set envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis \

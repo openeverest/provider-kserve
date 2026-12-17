@@ -15,6 +15,9 @@ spec:
       type: vllm
       replicas: 1
       resources:
+        requests:
+          cpu: 500m
+          memory: 2Gi
         limits:
           cpu: "2"
           memory: 4Gi

@@ -397,7 +397,7 @@ helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout
 # ===========================
 # Envoy AI Gateway test model — optional
 # ===========================
-if enable_ai_gateway:
+if enable_ai_gateway and config.tilt_subcommand != 'ci':
     ai_gateway_llm_yaml = str(read_file(
         '{0}/resources/ai-gateway-llm.yaml'.format(config.main_dir)))
     ai_gateway_llm_yaml = ai_gateway_llm_yaml.replace(
