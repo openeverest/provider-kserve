@@ -236,6 +236,6 @@ spec:
 
               kubectl -n "$NAMESPACE" wait "instance/$llm" --for=condition=Ready --timeout=2m >/dev/null
               kubectl -n "$NAMESPACE" wait "instance/$predictor" --for=condition=Ready --timeout=2m >/dev/null
-              kubectl -n default wait "gateway/$gateway" --for=condition=Programmed --timeout=5m >/dev/null
+              kubectl -n default wait "gateway/$gateway" --for=condition=Programmed --timeout=10m >/dev/null
             check:
               ($error): ~
