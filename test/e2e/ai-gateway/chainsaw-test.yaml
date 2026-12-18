@@ -41,8 +41,7 @@ spec:
                 --namespace default \
                 --reuse-values \
                 --set envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis \
-                --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.urlRef.secretKeyRef.name=ai-gateway-redis \
-                --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.urlRef.secretKeyRef.key=url
+                --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.url=redis://ai-gateway-redis.default.svc.cluster.local:6379
               kubectl -n default rollout restart deployment/envoy-gateway
               kubectl -n default rollout status deployment/envoy-gateway --timeout=5m
               kubectl -n default wait deployment/envoy-ratelimit \
@@ -90,17 +89,12 @@ spec:
                   -o jsonpath="{.data.$field}" | base64 -d
               }
 
-              gateway_pod=
-              for attempt in $(seq 1 90); do
-                gateway_pod=$(kubectl -n default get pod \
-                  -l "gateway.envoyproxy.io/owning-gateway-name=$gateway" \
-                  -o json | python3 -c 'import json,sys; data=json.load(sys.stdin); print(next((p["metadata"]["name"] for p in data["items"] if all(s.get("ready") for s in p.get("status",{}).get("containerStatuses",[])) and len(p.get("status",{}).get("containerStatuses",[])) == 3), ""), end="")')
-                [ -n "$gateway_pod" ] && break
-                sleep 2
-              done
-              test -n "$gateway_pod"
+              service=$(kubectl -n default get service \
+                -l "gateway.envoyproxy.io/owning-gateway-name=$gateway" \
+                -o jsonpath='{.items[0].metadata.name}')
+              test -n "$service"
               port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
-              kubectl -n default port-forward "pod/$gateway_pod" "$port:10443" \
+              kubectl -n default port-forward "service/$service" "$port:443" \
                 >"$state_dir/port-forward.log" 2>&1 &
               port_forward_pid=$!
               trap 'kill "$port_forward_pid" 2>/dev/null || true; wait "$port_forward_pid" 2>/dev/null || true; rm -f "$state_dir"/*; rmdir "$state_dir"' EXIT

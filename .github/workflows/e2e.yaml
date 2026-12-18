@@ -44,6 +44,7 @@ jobs:
           - ai-gateway
     env:
       ENABLE_AI_GATEWAY: ${{ matrix.suite == 'ai-gateway' && 'true' || 'false' }}
+      K3D_CONFIG: ${{ matrix.suite == 'ai-gateway' && './dev/k3d_config_ai_gateway.yaml' || './dev/k3d_config.yaml' }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v4
@@ -96,8 +97,8 @@ jobs:
 
       - name: Create k3d cluster
         run: |
-          k3d cluster create --config ./dev/k3d_config.yaml \
-            --volume "${RUNNER_TEMP}/provider-kserve-model-cache:/model-cache:ro@all"
+          k3d cluster create --config "${K3D_CONFIG}" \
+            --volume "${RUNNER_TEMP}/provider-kserve-model-cache:/model-cache:ro@server:0"
 
       - name: Bootstrap cluster (OpenEverest core + provider)
         run: tilt ci -f dev/Tiltfile
@@ -133,4 +134,4 @@ jobs:
 
       - name: Cleanup
         if: always()
-        run: make k3d-cluster-down
+        run: k3d cluster delete --config "${K3D_CONFIG}"

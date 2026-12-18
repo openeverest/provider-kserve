@@ -15,14 +15,6 @@ spec:
     kubernetes:
       envoyService:
         type: {{ .Values.aiGateway.gatewayService.type }}
-      {{- with .Values.aiGateway.nodeSelector }}
-      envoyDeployment:
-        pod:
-          nodeSelector:
-            {{- toYaml . | nindent 12 }}
-      {{- end }}
-      {{- with .Values.aiGateway.controlPlaneHostIP }}
-      {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
