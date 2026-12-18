@@ -28,7 +28,7 @@ spec:
     type: JSONPatch
     jsonPatches:
       - op: replace
-        jsonPath: '$.static_resources.clusters[?@.name == "xds_cluster"].load_assignment.endpoints[0].lb_endpoints[0].endpoint.address.socket_address.address'
+        path: /static_resources/clusters/2/load_assignment/endpoints/0/lb_endpoints/0/endpoint/address/socket_address/address
         value: {{ . | quote }}
   {{- end }}
 ---
