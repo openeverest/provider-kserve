@@ -37,14 +37,6 @@ spec:
             content: |
               set -eu
               kubectl -n default rollout status deployment/ai-gateway-redis --timeout=5m
-              helm upgrade provider-kserve "$PROVIDER_ROOT_PATH/charts/provider-kserve" \
-                --namespace default \
-                --reuse-values \
-                --set envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis \
-                --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.urlRef.secretKeyRef.name=ai-gateway-redis \
-                --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.urlRef.secretKeyRef.key=url
-              kubectl -n default rollout restart deployment/envoy-gateway
-              kubectl -n default rollout status deployment/envoy-gateway --timeout=5m
               kubectl -n default wait deployment/envoy-ratelimit \
                 --for=create --timeout=5m
               kubectl -n default rollout status deployment/envoy-ratelimit --timeout=5m
