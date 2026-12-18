@@ -603,6 +603,9 @@ aiGateway:
   gatewayService:
     # -- Envoy proxy Service type (LoadBalancer, NodePort, or ClusterIP)
     type: LoadBalancer
+  # -- Run one managed Envoy data-plane Pod on the host network. Intended for
+  # local single-node clusters whose Pod overlay is not reliable.
+  hostNetwork: false
   # -- Largest request or response body the Gateway buffers. The AI Gateway
   # reads whole bodies (model name, token usage), so this caps prompt and
   # completion size and embedding batch size.
