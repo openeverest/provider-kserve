@@ -401,8 +401,14 @@ helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout
   --set aiGateway.tls.issuerRef.name=ai-gateway-selfsigned
 kubectl -n {0} rollout restart deployment/envoy-gateway
 kubectl -n {0} rollout status deployment/envoy-gateway --timeout=5m
-control_plane_ip=$(kubectl -n {0} get endpoints/envoy-gateway \
-  -o jsonpath='{{.subsets[0].addresses[0].ip}}')
+kubectl -n {0} patch deployment/envoy-gateway --type=json \
+  -p='[{{"op":"add","path":"/spec/template/spec/containers/0/ports/0/hostPort","value":18000}}]'
+kubectl -n {0} rollout status deployment/envoy-gateway --timeout=5m
+control_plane_node=$(kubectl -n {0} get pod -l control-plane=envoy-gateway \
+  -o jsonpath='{{.items[0].spec.nodeName}}')
+test -n "$control_plane_node"
+control_plane_ip=$(kubectl get node "$control_plane_node" \
+  -o jsonpath='{{.status.addresses[?(@.type=="InternalIP")].address}}')
 test -n "$control_plane_ip"
 state_dir=$(mktemp -d)
 trap 'rm -f "$state_dir"/*; rmdir "$state_dir"' EXIT
