@@ -1,0 +1,26 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: test-llm-missing-config
+spec:
+  providerRef:
+    name: provider-kserve
+  version: "0.21"
+  topology:
+    type: llm
+  components:
+    llmEngine:
+      type: vllm
+      replicas: 1
+      resources:
+        limits:
+          cpu: "2"
+          memory: 4Gi
+      parameters:
+        modelURI: pvc://test-llm-model-cache/model
+        modelName: config-recovery
+        computeProfile: cpu
+        baseRefs:
+          - missing-kserve-config
+        engine:
+          maxModelLen: 256

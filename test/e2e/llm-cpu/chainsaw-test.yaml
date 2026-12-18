@@ -160,6 +160,136 @@ spec:
             check:
               ($error): ~
 
+    - name: component-recovery
+      try:
+        - script:
+            content: |
+              set -eu
+
+              instance=test-llm-smollm
+              selector="core.openeverest.io/instance=${instance},core.openeverest.io/component=llmEngine"
+
+              wait_ready_pod() {
+                previous_uid=$1
+                for attempt in $(seq 1 120); do
+                  pod=$(kubectl -n "$NAMESPACE" get pod -l "$selector" --field-selector=status.phase=Running \
+                    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+                  uid=$(kubectl -n "$NAMESPACE" get pod -l "$selector" --field-selector=status.phase=Running \
+                    -o jsonpath='{.items[0].metadata.uid}' 2>/dev/null || true)
+                  if [ -n "$pod" ] && [ -n "$uid" ] && [ "$uid" != "$previous_uid" ] &&
+                      kubectl -n "$NAMESPACE" wait "pod/$pod" --for=condition=Ready --timeout=10s >/dev/null 2>&1; then
+                    echo "$uid"
+                    return 0
+                  fi
+                  sleep 2
+                done
+                return 1
+              }
+
+              connection_secret=$(kubectl -n "$NAMESPACE" get "instance/$instance" \
+                -o jsonpath='{.status.connectionSecretRef.name}')
+              secret_uid=$(kubectl -n "$NAMESPACE" get "secret/$connection_secret" -o jsonpath='{.metadata.uid}')
+
+              llmisvc_uid=$(kubectl -n "$NAMESPACE" get "llminferenceservice/$instance" -o jsonpath='{.metadata.uid}')
+              kubectl -n default scale deployment/provider-kserve --replicas=0
+              trap 'kubectl -n default scale deployment/provider-kserve --replicas=1 >/dev/null 2>&1 || true' EXIT
+              kubectl -n "$NAMESPACE" delete "llminferenceservice/$instance" --wait=true
+              kubectl -n default scale deployment/provider-kserve --replicas=1
+              kubectl -n default rollout status deployment/provider-kserve --timeout=5m >/dev/null
+              trap - EXIT
+              for attempt in $(seq 1 120); do
+                replacement=$(kubectl -n "$NAMESPACE" get "llminferenceservice/$instance" \
+                  -o jsonpath='{.metadata.uid}' 2>/dev/null || true)
+                [ -n "$replacement" ] && [ "$replacement" != "$llmisvc_uid" ] && break
+                sleep 2
+              done
+              test -n "$replacement"
+              test "$replacement" != "$llmisvc_uid"
+              kubectl -n "$NAMESPACE" wait "instance/$instance" --for=condition=Ready --timeout=5m >/dev/null
+              test "$(kubectl -n "$NAMESPACE" get "secret/$connection_secret" -o jsonpath='{.metadata.uid}')" = "$secret_uid"
+
+              controller=llmisvc-controller-manager
+              pod_before=$(kubectl -n "$NAMESPACE" get pod -l "$selector" -o jsonpath='{.items[0].metadata.uid}')
+              kubectl -n default scale "deployment/$controller" --replicas=0
+              trap 'kubectl -n default scale deployment/llmisvc-controller-manager --replicas=1 >/dev/null 2>&1 || true' EXIT
+              kubectl -n default rollout status "deployment/$controller" --timeout=5m >/dev/null
+              kubectl -n "$NAMESPACE" delete pod -l "$selector" --wait=true
+              kubectl -n default scale "deployment/$controller" --replicas=1
+              kubectl -n default rollout status "deployment/$controller" --timeout=5m >/dev/null
+              trap - EXIT
+              pod_after=$(wait_ready_pod "$pod_before")
+              test "$pod_after" != "$pod_before"
+              kubectl -n "$NAMESPACE" wait "instance/$instance" --for=condition=Ready --timeout=5m >/dev/null
+
+              service=$(kubectl -n "$NAMESPACE" get "instance/$instance" -o jsonpath='{.status.connectionSecretRef.name}' |
+                xargs -r kubectl -n "$NAMESPACE" get secret -o jsonpath='{.data.uri}' |
+                base64 -d)
+              service=${service#*://}
+              service=${service%%.*}
+              service_uid=$(kubectl -n "$NAMESPACE" get "service/$service" -o jsonpath='{.metadata.uid}')
+              kubectl -n "$NAMESPACE" delete "service/$service" --wait=true
+              for attempt in $(seq 1 120); do
+                replacement=$(kubectl -n "$NAMESPACE" get "service/$service" -o jsonpath='{.metadata.uid}' 2>/dev/null || true)
+                [ -n "$replacement" ] && [ "$replacement" != "$service_uid" ] && break
+                sleep 2
+              done
+              test -n "$replacement"
+              test "$replacement" != "$service_uid"
+              kubectl -n "$NAMESPACE" wait "instance/$instance" --for=condition=Ready --timeout=5m >/dev/null
+
+              kubectl -n "$NAMESPACE" delete "secret/$connection_secret" --wait=true
+              for attempt in $(seq 1 120); do
+                replacement=$(kubectl -n "$NAMESPACE" get "secret/$connection_secret" -o jsonpath='{.metadata.uid}' 2>/dev/null || true)
+                [ -n "$replacement" ] && [ "$replacement" != "$secret_uid" ] && break
+                sleep 2
+              done
+              test -n "$replacement"
+              test "$replacement" != "$secret_uid"
+              kubectl -n "$NAMESPACE" wait "instance/$instance" --for=condition=ConnectionDetailsReady --timeout=5m >/dev/null
+            check:
+              ($error): ~
+
+    - name: node-recovery
+      try:
+        - script:
+            content: |
+              set -eu
+              instance=test-llm-smollm
+              selector="core.openeverest.io/instance=${instance},core.openeverest.io/component=llmEngine"
+              old_uid=$(kubectl -n "$NAMESPACE" get pod -l "$selector" -o jsonpath='{.items[0].metadata.uid}')
+              node=$(kubectl -n "$NAMESPACE" get pod -l "$selector" -o jsonpath='{.items[0].spec.nodeName}')
+              test -n "$node"
+              kubectl cordon "$node"
+              trap 'kubectl uncordon "$node" >/dev/null 2>&1 || true' EXIT
+              kubectl -n "$NAMESPACE" delete pod -l "$selector" --wait=true
+              blocked=false
+              for attempt in $(seq 1 60); do
+                blocked_uid=$(kubectl -n "$NAMESPACE" get pod -l "$selector" -o jsonpath='{.items[0].metadata.uid}' 2>/dev/null || true)
+                scheduled=$(kubectl -n "$NAMESPACE" get pod -l "$selector" \
+                  -o jsonpath='{.items[0].status.conditions[?(@.type=="PodScheduled")].status}' 2>/dev/null || true)
+                if [ -n "$blocked_uid" ] && [ "$blocked_uid" != "$old_uid" ] && [ "$scheduled" = False ]; then
+                  blocked=true
+                  break
+                fi
+                sleep 2
+              done
+              test "$blocked" = true
+              kubectl uncordon "$node"
+              trap - EXIT
+              for attempt in $(seq 1 120); do
+                pod=$(kubectl -n "$NAMESPACE" get pod -l "$selector" --field-selector=status.phase=Running \
+                  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+                if [ -n "$pod" ] &&
+                    kubectl -n "$NAMESPACE" wait "pod/$pod" --for=condition=Ready --timeout=10s >/dev/null 2>&1; then
+                  break
+                fi
+                sleep 2
+              done
+              test -n "$pod"
+              kubectl -n "$NAMESPACE" wait "instance/$instance" --for=condition=Ready --timeout=5m >/dev/null
+            check:
+              ($error): ~
+
     - name: model-load-failure
       try:
         - apply:
@@ -201,3 +331,49 @@ spec:
               kubectl -n "$NAMESPACE" get "instance/$instance" -o yaml
               kubectl -n "$NAMESPACE" get pod -l "core.openeverest.io/instance=$instance" -o yaml
               exit 1
+
+    - name: storage-recovery
+      try:
+        - apply:
+            file: 30-missing-storage.yaml
+        - script:
+            content: |
+              set -eu
+              instance=test-llm-missing-storage
+              blocked=false
+              for attempt in $(seq 1 120); do
+                phase=$(kubectl -n "$NAMESPACE" get pod -l "core.openeverest.io/instance=$instance" \
+                  -o jsonpath='{.items[0].status.phase}' 2>/dev/null || true)
+                if [ "$phase" = Pending ]; then
+                  blocked=true
+                  break
+                fi
+                sleep 2
+              done
+              test "$blocked" = true
+              kubectl -n "$NAMESPACE" patch "instance/$instance" --type=merge \
+                -p '{"spec":{"components":{"llmEngine":{"parameters":{"modelURI":"pvc://test-llm-model-cache/model"}}}}}'
+              kubectl -n "$NAMESPACE" wait "instance/$instance" --for=condition=Ready --timeout=10m >/dev/null
+
+    - name: config-recovery
+      try:
+        - apply:
+            file: 40-missing-config.yaml
+        - script:
+            content: |
+              set -eu
+              instance=test-llm-missing-config
+              failed=false
+              for attempt in $(seq 1 120); do
+                reason=$(kubectl -n "$NAMESPACE" get "instance/$instance" -o json |
+                  jq -r '[.status.conditions[]? | select(.reason == "ConfigNotFound")][0].reason // empty')
+                if [ "$reason" = ConfigNotFound ]; then
+                  failed=true
+                  break
+                fi
+                sleep 2
+              done
+              test "$failed" = true
+              kubectl -n "$NAMESPACE" patch "instance/$instance" --type=merge \
+                -p '{"spec":{"components":{"llmEngine":{"parameters":{"baseRefs":[]}}}}}'
+              kubectl -n "$NAMESPACE" wait "instance/$instance" --for=condition=Ready --timeout=10m >/dev/null

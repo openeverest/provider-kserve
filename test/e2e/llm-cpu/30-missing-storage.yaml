@@ -1,0 +1,24 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: test-llm-missing-storage
+spec:
+  providerRef:
+    name: provider-kserve
+  version: "0.21"
+  topology:
+    type: llm
+  components:
+    llmEngine:
+      type: vllm
+      replicas: 1
+      resources:
+        limits:
+          cpu: "2"
+          memory: 4Gi
+      parameters:
+        modelURI: pvc://test-llm-missing-storage/model
+        modelName: storage-recovery
+        computeProfile: cpu
+        engine:
+          maxModelLen: 256

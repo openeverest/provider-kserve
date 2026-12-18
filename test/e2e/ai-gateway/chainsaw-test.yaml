@@ -212,6 +212,25 @@ spec:
               test "$credentials_uid" != "$old_credentials_uid"
               wait_request "$llm_key" /v1/models "" 200
 
+              gateway_service=$(kubectl -n default get service \
+                -l "gateway.envoyproxy.io/owning-gateway-name=$gateway" \
+                -o jsonpath='{.items[0].metadata.name}')
+              old_gateway_service_uid=$(kubectl -n default get "service/$gateway_service" \
+                -o jsonpath='{.metadata.uid}')
+              kubectl -n default delete "service/$gateway_service"
+              for attempt in $(seq 1 60); do
+                gateway_service_uid=$(kubectl -n default get "service/$gateway_service" \
+                  -o jsonpath='{.metadata.uid}' 2>/dev/null || true)
+                if [ -n "$gateway_service_uid" ] &&
+                    [ "$gateway_service_uid" != "$old_gateway_service_uid" ]; then
+                  break
+                fi
+                sleep 2
+              done
+              test -n "$gateway_service_uid"
+              test "$gateway_service_uid" != "$old_gateway_service_uid"
+              wait_request "$llm_key" /v1/models "" 200
+
               tls_secret="$gateway-tls"
               old_tls_uid=$(kubectl -n default get "secret/$tls_secret" -o jsonpath='{.metadata.uid}')
               kubectl -n default delete "secret/$tls_secret"
