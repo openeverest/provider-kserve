@@ -21,6 +21,14 @@ spec:
             --all-containers --tail=200 || true
           kubectl -n default logs -l gateway.envoyproxy.io/owning-gateway-name=provider-kserve-ai-gateway \
             --container=envoy --previous --tail=200 || true
+          kubectl -n default get deployment \
+            -l gateway.envoyproxy.io/owning-gateway-name=provider-kserve-ai-gateway -o yaml
+          for pod in $(kubectl -n default get pod \
+            -l gateway.envoyproxy.io/owning-gateway-name=provider-kserve-ai-gateway \
+            -o jsonpath='{.items[*].metadata.name}'); do
+            kubectl -n default exec "$pod" -c envoy -- \
+              cat /etc/envoy/envoy.yaml || true
+          done
           kubectl -n default logs deployment/provider-kserve --all-containers --tail=200 || true
   steps:
     - name: ready-quota
