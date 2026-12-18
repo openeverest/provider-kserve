@@ -41,7 +41,8 @@ spec:
                 --namespace default \
                 --reuse-values \
                 --set envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis \
-                --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.url=redis://ai-gateway-redis.default.svc.cluster.local:6379
+                --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.urlRef.secretKeyRef.name=ai-gateway-redis \
+                --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.urlRef.secretKeyRef.key=url
               kubectl -n default rollout restart deployment/envoy-gateway
               kubectl -n default rollout status deployment/envoy-gateway --timeout=5m
               kubectl -n default wait deployment/envoy-ratelimit \

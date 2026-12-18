@@ -309,6 +309,11 @@ if enable_ai_gateway:
 set -eu
 kubectl apply -f {0}/resources/ai-gateway-infra.yaml
 kubectl -n {1} rollout status deployment/ai-gateway-redis --timeout=5m
+redis_ip=$(kubectl -n {1} get pod -l app=ai-gateway-redis -o jsonpath='{{.items[0].status.podIP}}')
+test -n "$redis_ip"
+kubectl -n {1} create secret generic ai-gateway-redis \
+  --from-literal="url=redis://$redis_ip:6379" \
+  --dry-run=client -o yaml | kubectl apply -f -
 '''.format(config.main_dir, provider_namespace),
         resource_deps=['cert-manager'],
         labels=['ai-gateway'],
@@ -381,7 +386,11 @@ if enable_ai_gateway:
 set -eu
 kubectl -n {0} rollout status deployment/envoy-gateway --timeout=5m
 kubectl -n {0} rollout status deployment/ai-gateway-controller --timeout=5m
+endpoint=$(kubectl -n {0} get endpoints/ai-gateway-controller \
+  -o jsonpath='{{.subsets[0].addresses[0].ip}}')
+test -n "$endpoint"
 helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout 15m \
+  --set-string envoy-gateway.config.envoyGateway.extensionManager.service.fqdn.hostname="$endpoint" \
   --set aiGateway.enabled=true \
   --set aiGateway.gatewayService.type=ClusterIP \
   --set aiGateway.tls.enabled=true \
@@ -389,6 +398,31 @@ helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout
   --set aiGateway.tls.issuerRef.name=ai-gateway-selfsigned
 kubectl -n {0} rollout restart deployment/envoy-gateway
 kubectl -n {0} rollout status deployment/envoy-gateway --timeout=5m
+control_plane_ip=$(kubectl -n {0} get endpoints/envoy-gateway \
+  -o jsonpath='{{.subsets[0].addresses[0].ip}}')
+test -n "$control_plane_ip"
+state_dir=$(mktemp -d)
+trap 'rm -f "$state_dir"/*; rmdir "$state_dir"' EXIT
+kubectl -n kube-system get configmap/coredns -o json > "$state_dir/coredns.json"
+python3 - "$state_dir/coredns.json" "$control_plane_ip" <<'PY'
+import json, sys
+path, address = sys.argv[1:]
+with open(path) as stream:
+    config = json.load(stream)
+node_hosts = config["data"]["NodeHosts"]
+record = address + " envoy-gateway.default.svc.cluster.local"
+node_hosts = "\\n".join(
+    line for line in node_hosts.splitlines()
+    if "envoy-gateway.default.svc.cluster.local" not in line
+)
+config["data"]["NodeHosts"] = node_hosts + "\\n" + record + "\\n"
+with open(path, "w") as stream:
+    json.dump(dict(data=config["data"]), stream)
+PY
+kubectl -n kube-system patch configmap/coredns --type=merge \
+  --patch-file "$state_dir/coredns.json"
+kubectl -n kube-system rollout restart deployment/coredns
+kubectl -n kube-system rollout status deployment/coredns --timeout=5m
 '''.format(provider_namespace, chart_dir),
         resource_deps=['provider-kserve', 'ai-gateway-infra'],
         labels=['ai-gateway'],
