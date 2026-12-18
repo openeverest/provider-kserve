@@ -356,9 +356,12 @@ if enable_ai_gateway:
     provider_flags = provider_flags + [
         '--set', 'envoy-gateway.enabled=true',
         '--set-string', 'envoy-gateway.global.imageRegistry=mirror.gcr.io',
+        '--set-string', r'envoy-gateway.deployment.pod.nodeSelector.kubernetes\.io/hostname=k3d-provider-kserve-test-agent-0',
         '--set', 'envoy-ai-gateway.enabled=true',
         '--set-string', 'envoy-ai-gateway.controller.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-controller',
         '--set-string', 'envoy-ai-gateway.extProc.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-extproc',
+        '--set-string', r'envoy-ai-gateway.controller.nodeSelector.kubernetes\.io/hostname=k3d-provider-kserve-test-agent-0',
+        '--set-string', r'aiGateway.nodeSelector.kubernetes\.io/hostname=k3d-provider-kserve-test-agent-0',
     ]
 if enable_metrics:
     # Labeled ConfigMaps for kube-prometheus-stack Grafana sidecar (see
