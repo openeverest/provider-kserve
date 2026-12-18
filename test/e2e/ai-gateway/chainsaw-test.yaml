@@ -10,6 +10,7 @@ spec:
   catch:
     - script:
         content: |
+          cat "/tmp/provider-kserve-ai-gateway-e2e-${NAMESPACE}.log" 2>/dev/null || true
           kubectl -n default get gateway,aigatewayroute,securitypolicy,backendtrafficpolicy -o wide
           kubectl -n default describe gateway/provider-kserve-ai-gateway
           kubectl -n "$NAMESPACE" get instance,secret,pod -o wide
@@ -64,6 +65,8 @@ spec:
             content: |
               set -eu
 
+              debug_log="/tmp/provider-kserve-ai-gateway-e2e-${NAMESPACE}.log"
+              : >"$debug_log"
               gateway=provider-kserve-ai-gateway
               hostname=gateway.test
               llm=test-gateway-llm
@@ -91,6 +94,7 @@ spec:
                 sleep 2
               done
               test -n "$gateway_pod"
+              echo "gateway pod: $gateway_pod" >>"$debug_log"
               port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
               kubectl -n default port-forward "pod/$gateway_pod" "$port:10443" \
                 >"$state_dir/port-forward.log" 2>&1 &
@@ -125,12 +129,17 @@ spec:
                 for attempt in $(seq 1 90); do
                   code=$(request "$key" "$path" "$body" "$state_dir/response.json" || true)
                   if [ "$code" = "$expected" ]; then
+                    echo "$path expected $expected, got $code" >>"$debug_log"
                     return 0
                   fi
                   sleep 2
                 done
                 cat "$state_dir/port-forward.log"
                 cat "$state_dir/response.json" 2>/dev/null || true
+                {
+                  echo "$path expected $expected, last $code"
+                  cat "$state_dir/response.json" 2>/dev/null || true
+                } >>"$debug_log"
                 echo "request never returned $expected (last $code)" >&2
                 return 1
               }
