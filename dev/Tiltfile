@@ -417,16 +417,16 @@ corefile = "\\n".join(
     if marker not in line and "envoy-gateway.default.svc.cluster.local " not in line
 )
 block = (
-    "    hosts envoy-gateway.default.svc.cluster.local {\\n"
-    f"        {{address}} envoy-gateway.default.svc.cluster.local\\n"
+    "    hosts envoy-gateway.default.svc.cluster.local " + chr(123) + "\\n" +
+    "        " + address + " envoy-gateway.default.svc.cluster.local\\n"
     "        ttl 30\\n"
     "        fallthrough\\n"
-    f"    }} {{marker}}"
+    "    " + chr(125) + " " + marker
 )
 corefile = corefile.replace("    kubernetes ", block + "\\n    kubernetes ", 1)
 config["data"]["Corefile"] = corefile
 with open(path, "w") as stream:
-    json.dump({{"data": config["data"]}}, stream)
+    json.dump(dict(data=config["data"]), stream)
 PY
 kubectl -n kube-system patch configmap/coredns --type=merge \
   --patch-file "$state_dir/coredns.json"
