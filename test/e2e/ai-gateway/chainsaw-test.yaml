@@ -87,18 +87,22 @@ spec:
               with open(path) as stream:
                   deployment = json.load(stream)
               old = "envoy-gateway.default.svc.cluster.local."
-              changed = False
-              for container in deployment["spec"]["template"]["spec"]["containers"]:
-                  for index, arg in enumerate(container.get("args", [])):
+              patches = []
+              for container_index, container in enumerate(deployment["spec"]["template"]["spec"]["containers"]):
+                  for arg_index, arg in enumerate(container.get("args", [])):
                       if old in arg:
-                          container["args"][index] = arg.replace(old, address)
-                          changed = True
-              if not changed:
+                          patches.append({
+                              "op": "replace",
+                              "path": f"/spec/template/spec/containers/{container_index}/args/{arg_index}",
+                              "value": arg.replace(old, address),
+                          })
+              if len(patches) != 1:
                   raise SystemExit("xDS hostname not found in Envoy args")
               with open(path, "w") as stream:
-                  json.dump(deployment, stream)
+                  json.dump(patches, stream)
               PY
-              kubectl -n default replace -f "$state_dir/deployment.json"
+              kubectl -n default patch "deployment/$deployment" \
+                --type=json --patch-file "$state_dir/deployment.json"
               kubectl -n default rollout status "deployment/$deployment" --timeout=5m
         - assert:
             file: 00-assert-ready.yaml
