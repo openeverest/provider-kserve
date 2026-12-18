@@ -21,6 +21,24 @@ spec:
           nodeSelector:
             {{- toYaml . | nindent 12 }}
       {{- end }}
+      {{- with .Values.aiGateway.controlPlaneHostIP }}
+      {{- if not $.Values.aiGateway.nodeSelector }}
+      envoyDeployment:
+      {{- end }}
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              template:
+                spec:
+                  hostAliases:
+                    - ip: {{ . | quote }}
+                      hostnames:
+                        - envoy-gateway
+                        - envoy-gateway.{{ $.Release.Namespace }}
+                        - envoy-gateway.{{ $.Release.Namespace }}.svc
+                        - envoy-gateway.{{ $.Release.Namespace }}.svc.cluster.local
+      {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass

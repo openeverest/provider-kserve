@@ -37,6 +37,13 @@ spec:
                 --set-string envoy-gateway.config.envoyGateway.rateLimit.backend.redis.urlRef.secretKeyRef.key=url
               kubectl -n default rollout restart deployment/envoy-gateway
               kubectl -n default rollout status deployment/envoy-gateway --timeout=5m
+              control_plane_ip=$(kubectl -n default get endpoints/envoy-gateway \
+                -o jsonpath='{.subsets[0].addresses[0].ip}')
+              test -n "$control_plane_ip"
+              helm upgrade provider-kserve "$PROVIDER_ROOT_PATH/charts/provider-kserve" \
+                --namespace default \
+                --reuse-values \
+                --set-string aiGateway.controlPlaneHostIP="$control_plane_ip"
               kubectl -n default wait deployment/envoy-ratelimit \
                 --for=create --timeout=5m
               kubectl -n default rollout status deployment/envoy-ratelimit --timeout=5m
