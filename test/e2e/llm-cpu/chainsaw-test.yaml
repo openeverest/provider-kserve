@@ -245,9 +245,10 @@ spec:
               done
               test -n "$replacement"
               test "$replacement" != "$secret_uid"
-              kubectl -n "$NAMESPACE" wait "instance/$instance" --for=condition=ConnectionDetailsReady --timeout=5m >/dev/null
             check:
               ($error): ~
+        - assert:
+            file: 00-assert-ready.yaml
 
     - name: node-recovery
       try:
