@@ -29,6 +29,13 @@ spec:
           args:
             - hf://HuggingFaceTB/SmolLM2-135M-Instruct:12fd25f77366fa6b3b4b768ec3050bf629380bac
             - /cache/model
+          env:
+            - name: HF_HUB_DISABLE_XET
+              value: "1"
+            - name: HF_HUB_DOWNLOAD_TIMEOUT
+              value: "120"
+            - name: HF_HUB_ETAG_TIMEOUT
+              value: "30"
           resources:
             requests:
               cpu: 100m
