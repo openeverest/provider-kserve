@@ -236,6 +236,16 @@ spec:
 
               kubectl -n "$NAMESPACE" wait "instance/$llm" --for=condition=Ready --timeout=2m >/dev/null
               kubectl -n "$NAMESPACE" wait "instance/$predictor" --for=condition=Ready --timeout=2m >/dev/null
-              kubectl -n default wait "gateway/$gateway" --for=condition=Programmed --timeout=10m >/dev/null
+              gateway_programmed=false
+              for attempt in $(seq 1 120); do
+                gateway_status=$(kubectl -n default get "gateway/$gateway" \
+                  -o jsonpath='{.status.conditions[?(@.type=="Programmed")].status}')
+                if [ "$gateway_status" = True ]; then
+                  gateway_programmed=true
+                  break
+                fi
+                sleep 5
+              done
+              test "$gateway_programmed" = true
             check:
               ($error): ~
