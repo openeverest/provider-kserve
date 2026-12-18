@@ -21,6 +21,8 @@ spec:
       restartPolicy: OnFailure
       securityContext:
         runAsUser: 0
+      nodeSelector:
+        kubernetes.io/hostname: k3d-provider-kserve-test-server-0
       containers:
         - name: preload
           image: kserve/storage-initializer:v0.21.0
