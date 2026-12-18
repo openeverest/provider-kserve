@@ -395,6 +395,15 @@ for attempt in $(seq 1 60); do
   sleep 2
 done
 test -n "$endpoint"
+helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout 15m \
+  --set-string envoy-gateway.config.envoyGateway.extensionManager.service.fqdn.hostname="$endpoint" \
+  --set aiGateway.enabled=true \
+  --set aiGateway.gatewayService.type=ClusterIP \
+  --set aiGateway.tls.enabled=true \
+  --set aiGateway.tls.hostname=gateway.test \
+  --set aiGateway.tls.issuerRef.name=ai-gateway-selfsigned
+kubectl -n {0} rollout restart deployment/envoy-gateway
+kubectl -n {0} rollout status deployment/envoy-gateway --timeout=5m
 for attempt in $(seq 1 60); do
   control_plane_ip=$(kubectl -n {0} get endpoints/envoy-gateway \
     -o jsonpath='{{.subsets[0].addresses[0].ip}}' 2>/dev/null || true)
@@ -424,15 +433,6 @@ kubectl -n kube-system patch configmap/coredns --type=merge \
   --patch-file "$state_dir/coredns.json"
 kubectl -n kube-system rollout restart deployment/coredns
 kubectl -n kube-system rollout status deployment/coredns --timeout=5m
-helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout 15m \
-  --set-string envoy-gateway.config.envoyGateway.extensionManager.service.fqdn.hostname="$endpoint" \
-  --set aiGateway.enabled=true \
-  --set aiGateway.gatewayService.type=ClusterIP \
-  --set aiGateway.tls.enabled=true \
-  --set aiGateway.tls.hostname=gateway.test \
-  --set aiGateway.tls.issuerRef.name=ai-gateway-selfsigned
-kubectl -n {0} rollout restart deployment/envoy-gateway
-kubectl -n {0} rollout status deployment/envoy-gateway --timeout=5m
 '''.format(provider_namespace, chart_dir),
         resource_deps=['provider-kserve', 'ai-gateway-infra'],
         labels=['ai-gateway'],
