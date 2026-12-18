@@ -235,8 +235,7 @@ spec:
 
               kubectl -n "$NAMESPACE" wait "instance/$llm" --for=condition=Ready --timeout=2m >/dev/null
               kubectl -n "$NAMESPACE" wait "instance/$predictor" --for=condition=Ready --timeout=2m >/dev/null
-              gateway_status=$(kubectl -n default get "gateway/$gateway" \
-                -o json | jq -r '.status.conditions[] | select(.type == "Programmed") | .status')
-              test "$gateway_status" = True
             check:
               ($error): ~
+        - assert:
+            file: 00-assert-ready.yaml
