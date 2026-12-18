@@ -25,17 +25,11 @@ spec:
         kubernetes.io/hostname: k3d-provider-kserve-test-server-0
       containers:
         - name: preload
-          image: kserve/storage-initializer:v0.21.0
+          image: mirror.gcr.io/library/alpine:3.21
           args:
-            - hf://HuggingFaceTB/SmolLM2-135M-Instruct:12fd25f77366fa6b3b4b768ec3050bf629380bac
-            - /cache/model
-          env:
-            - name: HF_HUB_DISABLE_XET
-              value: "1"
-            - name: HF_HUB_DOWNLOAD_TIMEOUT
-              value: "120"
-            - name: HF_HUB_ETAG_TIMEOUT
-              value: "30"
+            - sh
+            - -c
+            - mkdir -p /cache/model && cp -a /model-cache/model/. /cache/model/
           resources:
             requests:
               cpu: 100m
@@ -45,7 +39,14 @@ spec:
           volumeMounts:
             - name: cache
               mountPath: /cache
+            - name: source
+              mountPath: /model-cache
+              readOnly: true
       volumes:
         - name: cache
           persistentVolumeClaim:
             claimName: test-llm-model-cache
+        - name: source
+          hostPath:
+            path: /model-cache
+            type: Directory

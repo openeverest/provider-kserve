@@ -72,8 +72,30 @@ jobs:
           go install "github.com/kyverno/chainsaw@${CHAINSAW_VERSION}"
           chainsaw version
 
+      - name: Restore pinned LLM snapshot
+        id: model-cache
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/provider-kserve-model-cache
+          key: provider-kserve-smollm2-135m-12fd25f77366fa6b3b4b768ec3050bf629380bac
+
+      - name: Download pinned LLM snapshot
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "${RUNNER_TEMP}/provider-kserve-model-cache"
+          docker run --rm \
+            -e HF_HUB_DISABLE_XET=1 \
+            -e HF_HUB_DOWNLOAD_TIMEOUT=120 \
+            -e HF_HUB_ETAG_TIMEOUT=30 \
+            -v "${RUNNER_TEMP}/provider-kserve-model-cache:/cache" \
+            kserve/storage-initializer:v0.21.0 \
+            hf://HuggingFaceTB/SmolLM2-135M-Instruct:12fd25f77366fa6b3b4b768ec3050bf629380bac \
+            /cache/model
+
       - name: Create k3d cluster
-        run: make k3d-cluster-up
+        run: |
+          k3d cluster create --config ./dev/k3d_config.yaml \
+            --volume "${RUNNER_TEMP}/provider-kserve-model-cache:/model-cache:ro@all"
 
       - name: Bootstrap cluster (OpenEverest core + provider)
         run: tilt ci -f dev/Tiltfile
