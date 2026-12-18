@@ -38,6 +38,7 @@ spec:
                         - envoy-gateway.{{ $.Release.Namespace }}
                         - envoy-gateway.{{ $.Release.Namespace }}.svc
                         - envoy-gateway.{{ $.Release.Namespace }}.svc.cluster.local
+                        - envoy-gateway.{{ $.Release.Namespace }}.svc.cluster.local.
       {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
