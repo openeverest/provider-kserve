@@ -374,6 +374,26 @@ ui:
             policy:
               uiType: widget
               widgetType: podSchedulingPolicy
+        supplementalGroups:
+          uiType: list
+          path: spec.components.predictor.parameters.securityContext.supplementalGroups
+          fieldParams:
+            label: Supplemental groups
+            addButtonLabel: Add group
+            helperText: Additional Linux group IDs applied to the predictor pod.
+          validation:
+            unique: true
+          itemTemplate:
+            uiType: number
+            fieldParams:
+              label: Group ID
+            validation:
+              int: true
+              safe: true
+              min: 0
+      componentsOrder:
+      - podSchedulingPolicy
+      - supplementalGroups
     observability:
       label: Observability
       components:

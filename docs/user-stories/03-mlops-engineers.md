@@ -179,9 +179,20 @@ zone, taints), so that expensive accelerators are used correctly.
 **Acceptance criteria**
 - Node selectors / tolerations / affinity reach the generated workload.
 - GPU resource requests target the intended accelerator class.
+- Predictor supplemental group IDs reach the generated pod security context.
 
 **Provider mapping (interim)** — express placement through inline `config` /
 `baseRefs` until first-class scheduling fields exist.
+
+Predictor pod supplemental groups are first-class in the **Scheduling** section:
+
+```yaml
+components:
+  predictor:
+    parameters:
+      securityContext:
+        supplementalGroups: [1001, 1002]
+```
 
 ---
 
