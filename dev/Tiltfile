@@ -414,14 +414,14 @@ corefile = config["data"]["Corefile"]
 marker = "# provider-kserve-ai-gateway-xds"
 corefile = "\\n".join(
     line for line in corefile.splitlines()
-    if marker not in line and "envoy-gateway.default.svc.cluster.local " not in line
+    if marker not in line
 )
 block = (
     "    hosts envoy-gateway.default.svc.cluster.local " + chr(123) + "\\n" +
     "        " + address + " envoy-gateway.default.svc.cluster.local\\n"
     "        ttl 30\\n"
     "        fallthrough\\n"
-    "    " + chr(125) + " " + marker
+    "    " + chr(125)
 )
 corefile = corefile.replace("    kubernetes ", block + "\\n    kubernetes ", 1)
 config["data"]["Corefile"] = corefile
