@@ -605,9 +605,6 @@ aiGateway:
     type: LoadBalancer
   # -- Node selector for the managed Envoy Gateway data-plane Pods
   nodeSelector: {}
-  # -- Direct control-plane Pod IP injected into the data plane's host aliases
-  # in development clusters that cannot route Service traffic reliably.
-  controlPlaneHostIP: ""
   # -- Largest request or response body the Gateway buffers. The AI Gateway
   # reads whole bodies (model name, token usage), so this caps prompt and
   # completion size and embedding batch size.

@@ -23,14 +23,6 @@ spec:
       {{- end }}
       {{- with .Values.aiGateway.controlPlaneHostIP }}
       {{- end }}
-  {{- with .Values.aiGateway.controlPlaneHostIP }}
-  bootstrap:
-    type: JSONPatch
-    jsonPatches:
-      - op: replace
-        path: /static_resources/clusters/2/load_assignment/endpoints/0/lb_endpoints/0/endpoint/address/socket_address/address
-        value: {{ . | quote }}
-  {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass

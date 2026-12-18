@@ -404,11 +404,6 @@ helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout
   --set aiGateway.tls.issuerRef.name=ai-gateway-selfsigned
 kubectl -n {0} rollout restart deployment/envoy-gateway
 kubectl -n {0} rollout status deployment/envoy-gateway --timeout=5m
-control_plane_ip=$(kubectl -n {0} get endpoints/envoy-gateway \
-  -o jsonpath='{{.subsets[0].addresses[0].ip}}')
-test -n "$control_plane_ip"
-helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout 15m \
-  --set-string aiGateway.controlPlaneHostIP="$control_plane_ip"
 '''.format(provider_namespace, chart_dir),
         resource_deps=['provider-kserve', 'ai-gateway-infra'],
         labels=['ai-gateway'],
