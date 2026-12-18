@@ -395,6 +395,43 @@ for attempt in $(seq 1 60); do
   sleep 2
 done
 test -n "$endpoint"
+for attempt in $(seq 1 60); do
+  control_plane_ip=$(kubectl -n {0} get endpoints/envoy-gateway \
+    -o jsonpath='{{.subsets[0].addresses[0].ip}}' 2>/dev/null || true)
+  [ -n "$control_plane_ip" ] && break
+  sleep 2
+done
+test -n "$control_plane_ip"
+state_dir=$(mktemp -d)
+trap 'rm -f "$state_dir"/*; rmdir "$state_dir"' EXIT
+kubectl -n kube-system get configmap/coredns -o json > "$state_dir/coredns.json"
+python3 - "$state_dir/coredns.json" "$control_plane_ip" <<'PY'
+import json, sys
+path, address = sys.argv[1:]
+with open(path) as stream:
+    config = json.load(stream)
+corefile = config["data"]["Corefile"]
+marker = "# provider-kserve-ai-gateway-xds"
+corefile = "\\n".join(
+    line for line in corefile.splitlines()
+    if marker not in line and "envoy-gateway.default.svc.cluster.local " not in line
+)
+block = (
+    "    hosts envoy-gateway.default.svc.cluster.local {\\n"
+    f"        {{address}} envoy-gateway.default.svc.cluster.local\\n"
+    "        ttl 30\\n"
+    "        fallthrough\\n"
+    f"    }} {{marker}}"
+)
+corefile = corefile.replace("    kubernetes ", block + "\\n    kubernetes ", 1)
+config["data"]["Corefile"] = corefile
+with open(path, "w") as stream:
+    json.dump({{"data": config["data"]}}, stream)
+PY
+kubectl -n kube-system patch configmap/coredns --type=merge \
+  --patch-file "$state_dir/coredns.json"
+kubectl -n kube-system rollout restart deployment/coredns
+kubectl -n kube-system rollout status deployment/coredns --timeout=5m
 helm upgrade provider-kserve {1} --namespace {0} --reuse-values --wait --timeout 15m \
   --set-string envoy-gateway.config.envoyGateway.extensionManager.service.fqdn.hostname="$endpoint" \
   --set aiGateway.enabled=true \

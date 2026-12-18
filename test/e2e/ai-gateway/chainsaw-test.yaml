@@ -63,47 +63,6 @@ spec:
       try:
         - apply:
             file: 00-instances.yaml
-        - script:
-            content: |
-              set -eu
-              gateway=provider-kserve-ai-gateway
-              for attempt in $(seq 1 60); do
-                deployment=$(kubectl -n default get deployment \
-                  -l "gateway.envoyproxy.io/owning-gateway-name=$gateway" \
-                  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
-                [ -n "$deployment" ] && break
-                sleep 2
-              done
-              test -n "$deployment"
-              control_plane_ip=$(kubectl -n default get endpoints/envoy-gateway \
-                -o jsonpath='{.subsets[0].addresses[0].ip}')
-              test -n "$control_plane_ip"
-              state_dir=$(mktemp -d)
-              trap 'rm -f "$state_dir"/*; rmdir "$state_dir"' EXIT
-              kubectl -n default get "deployment/$deployment" -o json > "$state_dir/deployment.json"
-              python3 - "$state_dir/deployment.json" "$control_plane_ip" <<'PY'
-              import json, sys
-              path, address = sys.argv[1:]
-              with open(path) as stream:
-                  deployment = json.load(stream)
-              old = "envoy-gateway.default.svc.cluster.local."
-              patches = []
-              for container_index, container in enumerate(deployment["spec"]["template"]["spec"]["containers"]):
-                  for arg_index, arg in enumerate(container.get("args", [])):
-                      if old in arg:
-                          patches.append({
-                              "op": "replace",
-                              "path": f"/spec/template/spec/containers/{container_index}/args/{arg_index}",
-                              "value": arg.replace(old, address),
-                          })
-              if len(patches) != 1:
-                  raise SystemExit("xDS hostname not found in Envoy args")
-              with open(path, "w") as stream:
-                  json.dump(patches, stream)
-              PY
-              kubectl -n default patch "deployment/$deployment" \
-                --type=json --patch-file "$state_dir/deployment.json"
-              kubectl -n default rollout status "deployment/$deployment" --timeout=5m
         - assert:
             file: 00-assert-ready.yaml
 
