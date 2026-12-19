@@ -78,6 +78,10 @@ spec:
               state_dir=$(mktemp -d)
               trap 'rm -f "$state_dir"/*; rmdir "$state_dir"' EXIT
 
+              kubectl -n default wait deployment/envoy-ai-gateway-ratelimit \
+                --for=create --timeout=5m
+              kubectl -n default rollout status deployment/envoy-ai-gateway-ratelimit --timeout=5m
+
               secret_value() {
                 instance=$1
                 field=$2
