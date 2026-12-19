@@ -1,5 +1,6 @@
 ---
-# Triggered when a tag of the form vX.Y.Z (or vX.Y.Z-<suffix>) is pushed.
+# Triggered when a tag of the form vX.Y.Z (or vX.Y.Z-<suffix>) is pushed on a
+# commit stamped with that release (`make bump VERSION=X.Y.Z`).
 # Builds and pushes the multi-arch provider images, then — only after those
 # images exist — packages the Helm chart, pushes it to GHCR as an OCI
 # artifact, and creates the GitHub release. Chart publishing is a downstream
@@ -25,7 +26,7 @@ jobs:
   prepare:
     name: Resolve version from tag
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       is_rc: ${{ steps.resolve.outputs.is_rc }}
@@ -43,6 +44,24 @@ jobs:
             *-*) echo "is_rc=true" >> "$GITHUB_OUTPUT" ;;
             *)   echo "is_rc=false" >> "$GITHUB_OUTPUT" ;;
           esac
+
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v4
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # The image embeds the definition generate stamped with the release, and
+      # the chart is packaged from the same commit, so the tag must point at a
+      # commit stamped with it: commit `make bump VERSION=X.Y.Z`, then tag
+      # vX.Y.Z. Checked once, before any image is built.
+      - name: Verify the tagged commit is stamped for this release
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: go tool provider-sdk verify --release --version "$VERSION" --chart-dir charts/provider-kserve
 
   build:
     name: Build (${{ matrix.arch }})
@@ -189,6 +208,20 @@ jobs:
 
       - name: Install Helm
         uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # A release tells users the oldest OpenEverest it works with, so it must
+      # be built against an OpenEverest they can install: this fails on a chart
+      # stamped for an unreleased OpenEverest, or a go.mod that replaces
+      # OpenEverest or takes it from a local directory. It also fails unless
+      # the tagged commit is stamped with this release (`make bump`), which
+      # the prepare job already checked before building the image from it.
+      - name: Verify the chart is stamped for this release and a released OpenEverest
+        run: go tool provider-sdk verify --release --version "$VERSION" --chart-dir "$CHART_DIR"
 
       - name: Stamp chart version and image
         run: |

@@ -10,8 +10,8 @@
   },
   "current": {
     "providerSeries": "0.6.x",
-    "openEverest": "v2.0.0-alpha.1",
-    "providerSDK": "v0.4.0",
+    "openEverest": "v2.0.0-alpha.2",
+    "providerSDK": "v0.5.0",
     "kubernetes": {
       "minimum": "1.32",
       "maximum": "1.36",
@@ -112,7 +112,7 @@
   "releases": [
     {
       "provider": "0.6.x",
-      "openEverest": "2.0.0-alpha.1",
+      "openEverest": "2.0.0-alpha.2",
       "kserve": "v0.21.0",
       "kubernetes": "1.32-1.36",
       "status": "pre-alpha",

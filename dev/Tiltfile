@@ -1,7 +1,8 @@
 # Tiltfile for developing provider-kserve.
 #
-# Installs the latest released OpenEverest v2 core, then builds and deploys this
-# provider with live-reload. You do NOT need a local checkout of the core.
+# Installs the OpenEverest v2 core release go.mod requires, then builds and
+# deploys this provider with live-reload. You do NOT need a local checkout of
+# the core.
 #
 # Usage:
 #   make dev-up            # create the k3d cluster and run `tilt up`
@@ -36,9 +37,14 @@ if os.path.exists(local_env_file):
 # the core from source in a separate Tilt instance.
 install_openeverest = str2bool(os.getenv('INSTALL_OPENEVEREST', 'true'))
 
-# Released OpenEverest core version to install. Defaults to OpenEverest
-# 2.0.0-alpha.1 (published as a prerelease chart). Empty means latest prerelease.
-openeverest_version = os.getenv('OPENEVEREST_VERSION', '2.0.0-alpha.1')
+# Released OpenEverest core chart version to install: the release go.mod
+# requires, which the chart is stamped for and which its preflight hook expects
+# the OpenEverest controllers to run. Keep it an exact version and move it
+# together with go.mod and compatibility.json. Empty installs the highest
+# prerelease, and a range such as `>=2.0.0-0` picks the wrong one too: SemVer
+# sorts prerelease labels alphabetically, so 2.0.0-dev.4 ranks above
+# 2.0.0-alpha.2.
+openeverest_version = os.getenv('OPENEVEREST_VERSION', '2.0.0-alpha.2')
 
 # Helm repository that hosts the OpenEverest core chart.
 openeverest_helm_repo = os.getenv(
@@ -46,7 +52,7 @@ openeverest_helm_repo = os.getenv(
 
 # OpenEverest git ref the core CRDs are refreshed from. Pinned to the tag of the
 # core release above so the CRDs match the provider-runtime in go.mod.
-openeverest_crd_branch = os.getenv('OPENEVEREST_BRANCH', 'v2.0.0-alpha.1')
+openeverest_crd_branch = os.getenv('OPENEVEREST_BRANCH', 'v2.0.0-alpha.2')
 
 # Namespaces.
 everest_namespace = os.getenv('EVEREST_NAMESPACE', 'everest-system')
