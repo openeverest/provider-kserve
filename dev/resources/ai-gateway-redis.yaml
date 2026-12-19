@@ -1,0 +1,50 @@
+# Ephemeral Redis for the Envoy AI Gateway token quotas in the local Tilt
+# cluster. Tilt replaces __NAMESPACE__ and applies this file when
+# ENABLE_AI_GATEWAY=true. No persistence: quota buckets reset with the Pod.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-gateway-redis
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: ai-gateway-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai-gateway-redis
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ai-gateway-redis
+    spec:
+      containers:
+        - name: redis
+          image: mirror.gcr.io/library/redis:7.4-alpine
+          args: [redis-server, --save, ""]
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            tcpSocket:
+              port: redis
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-gateway-redis
+  namespace: __NAMESPACE__
+spec:
+  selector:
+    app.kubernetes.io/name: ai-gateway-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis

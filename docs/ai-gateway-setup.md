@@ -211,8 +211,15 @@ envoy-gateway:
             url: redis.provider-kserve.svc.cluster.local:6379
 ```
 
-After `helm upgrade`, Envoy Gateway starts an `envoy-ratelimit` Deployment
-and the provider creates a token-limit policy per model. Quotas count real
+Envoy Gateway reads this setting only at startup, so restart it after the
+`helm upgrade`:
+
+```bash
+kubectl -n provider-kserve rollout restart deployment/envoy-gateway
+```
+
+It then starts an `envoy-ratelimit` Deployment and the provider creates a
+token-limit policy per model. Quotas count real
 tokens per API key and model; exhausted quotas return HTTP 429. Use a durable,
 highly available Redis/Valkey in production: counters are lost if it restarts.
 

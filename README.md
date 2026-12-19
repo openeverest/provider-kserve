@@ -619,7 +619,9 @@ kubectl -n <release-namespace> create secret generic ai-gateway-ratelimit-redis 
 When no backend is configured, no `BackendTrafficPolicy` is created. When configured, the quota is
 keyed by both the API key ID and model (by the client-supplied `x-user-id` when
 `aiGateway.auth.enabled=false`), request cost is zero, and the response's
-`llm_total_token` metadata is charged. Exhausted quotas return HTTP 429. Gateway TLS does not
+`llm_total_token` metadata is charged. Exhausted quotas return HTTP 429. Envoy Gateway reads
+its rate limit settings only at startup: when adding a backend to a running release, restart it
+(`kubectl -n <release-namespace> rollout restart deployment/envoy-gateway`). Gateway TLS does not
 add backend TLS; configure that separately if traffic to the model pods must be encrypted.
 
 #### Decision models (TypeSafe System One)
@@ -1309,6 +1311,12 @@ cluster for you. On Linux it loads the `br_netfilter` kernel module first (it ma
 `sudo`): without it, Pods cannot reach a Service whose backend runs on the same k3d node,
 and DNS, webhooks and Gateway traffic fail depending on Pod placement.
 
+With `ENABLE_AI_GATEWAY=true` (see [dev/.env.example](dev/.env.example)) Tilt also deploys a
+Redis for token quotas and exposes the Gateway as a `ClusterIP` Service, since k3d has no
+`LoadBalancer` controller. Reach it with
+`kubectl port-forward service/<envoy-service> 8080:80`; the Service carries the label
+`gateway.envoyproxy.io/owning-gateway-name=provider-kserve-ai-gateway`.
+
 ```bash
 make dev-up             # local k3d cluster + Tilt dev environment
 make generate           # RBAC, provider spec, vendored presets, Helm chart sync
@@ -1317,6 +1325,7 @@ make test               # unit tests
 make test-reconcile     # fast chainsaw suites under test/reconcile/
 make test-upgrade       # released chart -> current chart -> rollback (running cluster)
 make test-e2e           # slow chainsaw suites under test/e2e/ (real models)
+make test-e2e-ai-gateway  # gateway suite; needs a cluster from ENABLE_AI_GATEWAY=true
 make dev-down
 ```
 
@@ -1379,16 +1388,20 @@ and code generation are documented once for all providers in
   Hugging Face revision, reads the connection Secret, verifies `/v1/models` and chat
   completions, then proves Pod restart and resource rollout preserve the Secret and
   endpoint. Separate fixtures verify that model-download and runtime-image failures appear
-  as `Instance` status conditions. Run the pinned CPU gate locally with
-  `make test-e2e-llm-cpu`, or all predictor and LLM suites with `make test-e2e`. The CPU
-  gate runs on `main`, before tagged releases, and on PRs labeled `run-e2e`; the complete
-  suite remains available through workflow dispatch.
+  as `Instance` status conditions. The Envoy AI Gateway suite puts two OpenAI-compatible
+  simulator backends behind the shared Gateway and checks routing, API-key auth (401),
+  per-model access (403), key rotation, route recreation, and per-key token quotas (429)
+  through the real Envoy proxy, with a Redis rate-limit backend. It needs the stack installed
+  with `ENABLE_AI_GATEWAY=true`. Run the gates locally with `make test-e2e-llm-cpu` and
+  `make test-e2e-ai-gateway`, or every suite with `make test-e2e`. Both gates run, each on its
+  own k3d cluster, on `main`, before tagged releases, and on PRs labeled `run-e2e`; the
+  complete suite remains available through workflow dispatch.
 - **CI** — [.github/workflows/build.yaml](.github/workflows/build.yaml),
   [.github/workflows/upgrade.yaml](.github/workflows/upgrade.yaml), and
   [.github/workflows/test.yaml](.github/workflows/test.yaml) run lint, build, unit tests,
   generated-file verification, Helm lint, and each reconcile suite on every pull request. The
-  pinned CPU LLM gate runs on `main`, before release publication, and when a PR is
-  labeled `run-e2e`; the complete E2E suite is manually dispatched.
+  pinned CPU LLM and AI Gateway gates run on `main`, before release publication, and when a
+  PR is labeled `run-e2e`; the complete E2E suite is manually dispatched.
 
 ## Troubleshooting
 

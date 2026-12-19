@@ -1,11 +1,12 @@
 # Small CPU-only LLM for exercising the Envoy AI Gateway in the local Tilt
 # cluster. Tilt replaces __NAMESPACE__ and applies this file when
-# ENABLE_AI_GATEWAY=true.
+# ENABLE_AI_GATEWAY=true (unless AI_GATEWAY_TEST_MODEL=false).
 #
-# Once Ready:
-#   export GATEWAY_URL="http://$(kubectl get gateway \
-#     provider-kserve-ai-gateway -n __NAMESPACE__ \
-#     -o jsonpath='{.status.addresses[0].value}')"
+# Once Ready, forward the Gateway's ClusterIP Service:
+#   kubectl -n __NAMESPACE__ port-forward "$(kubectl -n __NAMESPACE__ get service \
+#     -l gateway.envoyproxy.io/owning-gateway-name=provider-kserve-ai-gateway \
+#     -o name)" 8080:80 &
+#   export GATEWAY_URL=http://127.0.0.1:8080
 #
 #   export API_KEY="$(kubectl get secret ai-gateway-smollm-conn \
 #     -n __NAMESPACE__ -o jsonpath='{.data.password}' | base64 -d)"

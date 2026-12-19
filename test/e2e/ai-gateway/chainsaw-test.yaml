@@ -1,0 +1,35 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: ai-gateway
+spec:
+  description: |
+    Expose two OpenAI-compatible simulator Instances through Envoy AI Gateway
+    and prove routing, API-key auth, per-model access, key rotation, route
+    self-healing, and per-key token quotas through the real Gateway. Needs the
+    stack installed with ENABLE_AI_GATEWAY=true (dev/Tiltfile).
+  catch:
+    - script:
+        content: |
+          kubectl -n "$NAMESPACE" get instance,pod,secret -o wide
+          kubectl -n "$NAMESPACE" describe instance
+          kubectl -n "$NAMESPACE" get aigatewayroute,backendtrafficpolicy,securitypolicy -o yaml
+          kubectl get gateway -A -o yaml
+          kubectl get pod -A -l 'app.kubernetes.io/name in (envoy,envoy-ratelimit)' -o wide
+          kubectl get pod -A -l 'app.kubernetes.io/name in (envoy,envoy-ratelimit)' \
+            -o jsonpath='{range .items[*]}{.metadata.namespace} {.metadata.name}{"\n"}{end}' |
+            while read -r ns pod; do kubectl -n "$ns" logs "$pod" --all-containers --tail=50 --prefix; done
+  steps:
+    - name: ready
+      try:
+        - apply:
+            file: 00-instances.yaml
+        - assert:
+            file: 00-assert-ready.yaml
+
+    - name: gateway-behavior
+      try:
+        - script:
+            content: python3 gateway_probe.py
+            check:
+              ($error): ~

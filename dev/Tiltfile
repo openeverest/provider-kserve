@@ -60,9 +60,12 @@ provider_namespace = os.getenv('PROVIDER_NAMESPACE', 'default')
 # Whether to deploy SeaweedFS + a BackupStorage CR for testing backups/restores.
 enable_seaweedfs = str2bool(os.getenv('ENABLE_SEAWEEDFS', 'false'))
 
-# Whether to install Envoy AI Gateway and deploy the small CPU test Instance
-# from dev/resources/ai-gateway-llm.yaml.
+# Whether to install Envoy AI Gateway with a Redis quota backend.
 enable_ai_gateway = str2bool(os.getenv('ENABLE_AI_GATEWAY', 'false'))
+# Whether to also deploy the small CPU test Instance from
+# dev/resources/ai-gateway-llm.yaml (downloads a model; CI turns it off).
+deploy_ai_gateway_test_model = enable_ai_gateway and str2bool(
+    os.getenv('AI_GATEWAY_TEST_MODEL', 'true'))
 helm_deps_target = 'helm-deps' if enable_ai_gateway else 'helm-deps-required'
 
 # Whether to install kube-prometheus-stack (Prometheus + Grafana) and provision
@@ -306,11 +309,21 @@ local_resource(
 # LLM presets once the controllers serve their webhooks. cert-manager is its
 # own release, bundled copy off.
 
+# Redis backs the Gateway's global token quotas. It must exist before Envoy
+# Gateway starts: Envoy Gateway reads its rate limit config only at startup.
+if enable_ai_gateway:
+    k8s_yaml(blob(str(read_file(
+        '{0}/resources/ai-gateway-redis.yaml'.format(config.main_dir))).replace(
+        '__NAMESPACE__', provider_namespace)))
+    k8s_resource('ai-gateway-redis', labels=['ai-gateway'])
+
 provider_resource_deps = ['provider-build', 'provider-helm-deps', 'provider-kserve-crds']
 if install_openeverest:
     provider_resource_deps = provider_resource_deps + ['openeverest', 'openeverest-crds']
 if install_cert_manager:
     provider_resource_deps = provider_resource_deps + ['cert-manager']
+if enable_ai_gateway:
+    provider_resource_deps = provider_resource_deps + ['ai-gateway-redis']
 
 provider_flags = [
     '--create-namespace',
@@ -329,6 +342,11 @@ if enable_ai_gateway:
         '--set', 'envoy-ai-gateway.enabled=true',
         # The local gateway has no TLS; API keys are still required.
         '--set', 'aiGateway.auth.allowInsecureHTTP=true',
+        # k3d runs without a LoadBalancer controller; a ClusterIP Service still
+        # gives the Gateway an address, so Instances publish connection details.
+        '--set', 'aiGateway.gatewayService.type=ClusterIP',
+        '--set', 'envoy-gateway.config.envoyGateway.rateLimit.backend.type=Redis',
+        '--set-string', 'envoy-gateway.config.envoyGateway.rateLimit.backend.redis.url=ai-gateway-redis.{0}.svc.cluster.local:6379'.format(provider_namespace),
     ]
 if enable_metrics:
     # Labeled ConfigMaps for kube-prometheus-stack Grafana sidecar (see
@@ -352,7 +370,7 @@ helm_resource(
 # ===========================
 # Envoy AI Gateway test model — optional
 # ===========================
-if enable_ai_gateway:
+if deploy_ai_gateway_test_model:
     ai_gateway_llm_yaml = str(read_file(
         '{0}/resources/ai-gateway-llm.yaml'.format(config.main_dir)))
     ai_gateway_llm_yaml = ai_gateway_llm_yaml.replace(

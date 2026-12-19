@@ -31,10 +31,20 @@ env:
 
 jobs:
   e2e:
-    name: E2E Tests
+    name: E2E Tests (${{ matrix.suite }})
     if: github.event_name != 'pull_request' || github.event.label.name == 'run-e2e'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # Each suite gets its own cluster: the CPU LLM needs most of the runner,
+    # and the AI Gateway suite needs the gateway stack installed.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: llm-cpu
+            ai-gateway: "false"
+          - suite: ai-gateway
+            ai-gateway: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v4
@@ -67,15 +77,18 @@ jobs:
         run: make k3d-cluster-up
 
       - name: Bootstrap cluster (OpenEverest core + provider)
+        env:
+          ENABLE_AI_GATEWAY: ${{ matrix.ai-gateway }}
+          # The gateway suite uses simulator backends; skip the dev model.
+          AI_GATEWAY_TEST_MODEL: "false"
         run: tilt ci -f dev/Tiltfile
 
-      - name: Run CPU LLM release gate
-        if: github.event_name != 'workflow_dispatch'
-        run: make test-e2e-llm-cpu
+      - name: Run release gate
+        run: make test-e2e-${{ matrix.suite }}
 
-      - name: Run full E2E suite
-        if: github.event_name == 'workflow_dispatch'
-        run: make test-e2e
+      - name: Run predictor E2E suites
+        if: github.event_name == 'workflow_dispatch' && matrix.suite == 'llm-cpu'
+        run: make test-e2e-predictors
 
       - name: Dump diagnostics
         if: failure()
@@ -87,6 +100,10 @@ jobs:
           kubectl logs -n default -l 'app.kubernetes.io/component in (kserve-crds,kserve-objects)' --tail=200 --prefix || true
           kubectl logs deployment/kserve-controller-manager -n default --tail=200 || true
           kubectl logs deployment/llmisvc-controller-manager -n default --tail=200 || true
+          if [ "${{ matrix.ai-gateway }}" = true ]; then
+            kubectl logs deployment/envoy-gateway -n default --tail=200 || true
+            kubectl logs deployment/ai-gateway-controller -n default --tail=200 || true
+          fi
 
       - name: Cleanup
         if: always()
