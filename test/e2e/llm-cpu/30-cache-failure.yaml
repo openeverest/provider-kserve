@@ -1,0 +1,9 @@
+apiVersion: serving.kserve.io/v1alpha1
+kind: LocalModelCache
+metadata:
+  name: test-llm-model-cache-broken
+spec:
+  sourceModelUri: hf://HuggingFaceTB/SmolLM2-135M-Instruct:0000000000000000000000000000000000000000
+  modelSize: 1Gi
+  nodeGroups:
+    - test-llm-cache-workers

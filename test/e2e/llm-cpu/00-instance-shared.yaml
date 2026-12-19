@@ -1,0 +1,32 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: test-llm-smollm-shared
+spec:
+  providerRef:
+    name: provider-kserve
+  version: "0.21"
+  topology:
+    type: llm
+    parameters:
+      enableMetrics: false
+  components:
+    llmEngine:
+      type: vllm
+      replicas: 1
+      resources:
+        requests:
+          cpu: 250m
+          memory: 1Gi
+        limits:
+          cpu: "2"
+          memory: 4Gi
+      parameters:
+        modelURI: hf://HuggingFaceTB/SmolLM2-135M-Instruct:12fd25f77366fa6b3b4b768ec3050bf629380bac
+        modelName: smollm2-135m-shared
+        modelCacheRef:
+          name: test-llm-model-cache
+        computeProfile: cpu
+        kvCacheSpaceGi: 1
+        engine:
+          maxModelLen: 256
