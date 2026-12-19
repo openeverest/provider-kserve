@@ -30,9 +30,6 @@ const (
 	// aiGatewayKeyIDHeader carries the authenticated key ID; the Gateway strips
 	// any client-supplied value before authentication.
 	aiGatewayKeyIDHeader = "x-openeverest-key-id"
-	// legacyUserIDHeader is the unauthenticated quota bucket used when API keys
-	// are disabled.
-	legacyUserIDHeader = "x-user-id"
 
 	openAIBasePath = "/v1"
 	// typeSafeBasePath is where the Envoy AI Gateway serves the TypeSafe
@@ -374,10 +371,6 @@ func buildTokenRateLimitPolicy(
 	}
 
 	name := knativekmeta.ChildName(instanceName, aiGatewayRouteSuffix)
-	quotaBucketHeader := legacyUserIDHeader
-	if common.AIGatewayAuthEnabled() {
-		quotaBucketHeader = aiGatewayKeyIDHeader
-	}
 	policy := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": backendTrafficPolicyGVK.GroupVersion().String(),
 		"kind":       backendTrafficPolicyGVK.Kind,
@@ -393,9 +386,6 @@ func buildTokenRateLimitPolicy(
 				"type": "Global",
 				"global": map[string]any{
 					"rules": []any{map[string]any{
-						"clientSelectors": []any{map[string]any{
-							"headers": []any{map[string]any{"name": quotaBucketHeader, "type": "Distinct"}},
-						}},
 						"limit": map[string]any{
 							"requests": int64(limit),
 							"unit":     "Hour",

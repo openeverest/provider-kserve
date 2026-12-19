@@ -196,34 +196,8 @@ func TestBuildTokenRateLimitPolicy(t *testing.T) {
 	if requestCost != int64(0) {
 		t.Fatalf("request cost = %v, want 0", requestCost)
 	}
-	headers := rule["clientSelectors"].([]any)[0].(map[string]any)["headers"].([]any)
-	if len(headers) != 1 {
-		t.Fatalf("quota selectors = %#v, want only the authenticated key", headers)
-	}
-}
-
-func TestTokenRateLimitBucketsByKeyWhenAuthEnabled(t *testing.T) {
-	tests := []struct {
-		name        string
-		authEnabled string
-		wantHeader  string
-	}{
-		{name: "auth enabled", authEnabled: "true", wantHeader: aiGatewayKeyIDHeader},
-		{name: "auth disabled", authEnabled: "false", wantHeader: legacyUserIDHeader},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("AI_GATEWAY_ENABLED", "true")
-			t.Setenv("AI_GATEWAY_AUTH_ENABLED", tt.authEnabled)
-
-			policy := buildTokenRateLimitPolicy("chat", "models", nil)
-			rules, _, _ := unstructured.NestedSlice(policy.Object, "spec", "rateLimit", "global", "rules")
-			selectors := rules[0].(map[string]any)["clientSelectors"].([]any)
-			headers := selectors[0].(map[string]any)["headers"].([]any)
-			if got := headers[0].(map[string]any)["name"]; got != tt.wantHeader {
-				t.Fatalf("quota bucket header = %v, want %s", got, tt.wantHeader)
-			}
-		})
+	if _, found := rule["clientSelectors"]; found {
+		t.Fatal("route-scoped token policy must not depend on synthesized client headers")
 	}
 }
 
