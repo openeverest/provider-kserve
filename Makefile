@@ -263,8 +263,18 @@ test-e2e: ## Run all e2e tests (chainsaw). Slow: real models, real serving.
 
 ##@ Local Development Cluster
 
+.PHONY: k3d-host-netfilter
+k3d-host-netfilter: ## Load br_netfilter on Linux hosts; k3d Service traffic between Pods on one node needs it.
+	@if [ "$$(uname -s)" = Linux ] && [ ! -e /proc/sys/net/bridge/bridge-nf-call-iptables ]; then \
+		echo "Loading br_netfilter (Docker 28+ no longer loads it)"; \
+		modprobe br_netfilter 2>/dev/null || sudo modprobe br_netfilter || { \
+			echo "error: run 'sudo modprobe br_netfilter': without it Pods cannot reach Services backed by a Pod on the same k3d node" >&2; \
+			exit 1; \
+		}; \
+	fi
+
 .PHONY: k3d-cluster-up
-k3d-cluster-up: ## Create a local k3d cluster for development.
+k3d-cluster-up: k3d-host-netfilter ## Create a local k3d cluster for development.
 	$(info Creating k3d cluster for testing)
 	k3d cluster create --config ./dev/k3d_config.yaml
 
