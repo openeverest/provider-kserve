@@ -22,9 +22,10 @@ import (
 )
 
 const (
-	defaultTokenLimitPerHour int32 = 1000
-	aiGatewayRouteSuffix           = "-ai-gateway"
-	inferencePoolSuffix            = "-inference-pool"
+	defaultTokenLimitPerHour      int32 = 1000
+	aiGatewayRouteSuffix                = "-ai-gateway"
+	inferencePoolSuffix                 = "-inference-pool"
+	aiGatewayTokenLimitAnnotation       = "openeverest.io/ai-gateway-token-limit"
 
 	aiGatewayModelHeader = "x-ai-eg-model"
 	// aiGatewayKeyIDHeader carries the authenticated key ID; the Gateway strips
@@ -89,22 +90,15 @@ func syncAIGateway(c *controller.Context, modelName string, tokenLimit *int32, b
 		}
 	}
 
-	route := buildAIGatewayRoute(c.Name(), c.Instance().Namespace, modelName, gatewayName, gatewayNamespace, backendRef)
+	route := buildAIGatewayRoute(c.Name(), c.Instance().Namespace, modelName, gatewayName, gatewayNamespace, backendRef, tokenLimit)
 	setInstanceObjectLabels(c, route)
 	if err := common.Apply(c.Context(), c.Client(), c.Instance(), route); err != nil {
 		return fmt.Errorf("applying ai gateway route: %w", err)
 	}
 
-	if common.RateLimitRedisURL() == "" {
-		return deleteAIGatewayObject(c, backendTrafficPolicyGVK, "-token-limit")
-	}
-
-	policy := buildTokenRateLimitPolicy(c.Name(), c.Instance().Namespace, tokenLimit)
-	setInstanceObjectLabels(c, policy)
-	if err := common.Apply(c.Context(), c.Client(), c.Instance(), policy); err != nil {
-		return fmt.Errorf("applying ai gateway token rate limit: %w", err)
-	}
-	return nil
+	// Per-key token quotas are aggregated into one Gateway-scoped policy by
+	// the gateway auth reconciler. Remove policies created by older releases.
+	return deleteAIGatewayObject(c, backendTrafficPolicyGVK, "-token-limit")
 }
 
 func setInstanceObjectLabels(c *controller.Context, objects ...metav1.Object) {
@@ -318,6 +312,7 @@ func buildAIGatewayRoute(
 	gatewayName,
 	gatewayNamespace string,
 	backendRef map[string]any,
+	configuredLimit *int32,
 ) *unstructured.Unstructured {
 	name := knativekmeta.ChildName(instanceName, aiGatewayRouteSuffix)
 	parent := map[string]any{
@@ -357,56 +352,12 @@ func buildAIGatewayRoute(
 		},
 	}}
 	route.SetGroupVersionKind(aiGatewayRouteGVK)
-	return route
-}
-
-func buildTokenRateLimitPolicy(
-	instanceName,
-	namespace string,
-	configuredLimit *int32,
-) *unstructured.Unstructured {
 	limit := defaultTokenLimitPerHour
 	if configuredLimit != nil {
 		limit = *configuredLimit
 	}
-
-	name := knativekmeta.ChildName(instanceName, aiGatewayRouteSuffix)
-	policy := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": backendTrafficPolicyGVK.GroupVersion().String(),
-		"kind":       backendTrafficPolicyGVK.Kind,
-		"metadata": map[string]any{
-			"name":      knativekmeta.ChildName(instanceName, "-token-limit"),
-			"namespace": namespace,
-		},
-		"spec": map[string]any{
-			"targetRefs": []any{map[string]any{
-				"name": name, "kind": "HTTPRoute", "group": gatewayGVK.Group,
-			}},
-			"rateLimit": map[string]any{
-				"type": "Global",
-				"global": map[string]any{
-					"rules": []any{map[string]any{
-						"limit": map[string]any{
-							"requests": int64(limit),
-							"unit":     "Hour",
-						},
-						"cost": map[string]any{
-							"request": map[string]any{"from": "Number", "number": int64(0)},
-							"response": map[string]any{
-								"from": "Metadata",
-								"metadata": map[string]any{
-									"namespace": "io.envoy.ai_gateway",
-									"key":       "llm_total_token",
-								},
-							},
-						},
-					}},
-				},
-			},
-		},
-	}}
-	policy.SetGroupVersionKind(backendTrafficPolicyGVK)
-	return policy
+	route.SetAnnotations(map[string]string{aiGatewayTokenLimitAnnotation: strconv.FormatInt(int64(limit), 10)})
+	return route
 }
 
 // aiGatewayConnectionDetails returns the gateway address, model and API key

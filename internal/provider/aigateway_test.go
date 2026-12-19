@@ -122,7 +122,7 @@ func TestRoutingConfigRefs(t *testing.T) {
 func TestBuildAIGatewayRoute(t *testing.T) {
 	t.Parallel()
 
-	route := buildAIGatewayRoute("chat", "models", "llama", "shared", "gateway-system", inferencePoolBackendRef("chat"))
+	route := buildAIGatewayRoute("chat", "models", "llama", "shared", "gateway-system", inferencePoolBackendRef("chat"), nil)
 	if route.GetName() != "chat-ai-gateway" {
 		t.Fatalf("route name = %q, want chat-ai-gateway", route.GetName())
 	}
@@ -160,7 +160,7 @@ func TestBuildAIGatewayRoute(t *testing.T) {
 func TestSetInstanceObjectLabels(t *testing.T) {
 	t.Parallel()
 
-	route := buildAIGatewayRoute("llama", "ns", "llama", "shared", "gateway-system", inferencePoolBackendRef("llama"))
+	route := buildAIGatewayRoute("llama", "ns", "llama", "shared", "gateway-system", inferencePoolBackendRef("llama"), nil)
 	setInstanceObjectLabels(keyContext(t, nil), route)
 
 	labels := route.GetLabels()
@@ -175,7 +175,14 @@ func TestBuildTokenRateLimitPolicy(t *testing.T) {
 	t.Parallel()
 
 	limit := int32(2500)
-	policy := buildTokenRateLimitPolicy("chat", "models", &limit)
+	route := aiGatewayRouteObject("models", "chat-ai-gateway", "shared", "gateway-system", "llama")
+	annotations := route.GetAnnotations()
+	annotations[aiGatewayTokenLimitAnnotation] = "2500"
+	route.SetAnnotations(annotations)
+	policy, ok := buildGatewayTokenLimitPolicy("shared", "gateway-system", []unstructured.Unstructured{*route})
+	if !ok {
+		t.Fatal("token policy was not built")
+	}
 
 	rules, found, err := unstructured.NestedSlice(
 		policy.Object,
@@ -196,8 +203,14 @@ func TestBuildTokenRateLimitPolicy(t *testing.T) {
 	if requestCost != int64(0) {
 		t.Fatalf("request cost = %v, want 0", requestCost)
 	}
-	if _, found := rule["clientSelectors"]; found {
-		t.Fatal("route-scoped token policy must not depend on synthesized client headers")
+	headers := rule["clientSelectors"].([]any)[0].(map[string]any)["headers"].([]any)
+	if len(headers) != 2 {
+		t.Fatalf("quota selectors = %#v, want key and model", headers)
+	}
+	targets, _, _ := unstructured.NestedSlice(policy.Object, "spec", "targetRefs")
+	target := targets[0].(map[string]any)
+	if target["kind"] != gatewayGVK.Kind || target["name"] != "shared" {
+		t.Fatalf("quota target = %v, want shared Gateway", target)
 	}
 }
 

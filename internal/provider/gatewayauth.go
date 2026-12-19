@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -31,6 +32,7 @@ const (
 	gatewayAuthControllerName = "ai-gateway-auth"
 	gatewayAuthSuffix         = "-api-keys"
 	gatewayCredentialsLabel   = "openeverest.io/ai-gateway-credentials"
+	gatewayTokenLimitSuffix   = "-token-limits"
 	// gatewayPlaceholderClientID keeps apiKeyAuth valid when no keys exist. It
 	// has no authorization rule, so it can never reach a model.
 	gatewayPlaceholderClientID = "placeholder"
@@ -100,10 +102,6 @@ func (r *gatewayAuthReconciler) isOutput(obj client.Object) bool {
 }
 
 func (r *gatewayAuthReconciler) Reconcile(ctx context.Context, _ reconcile.Request) (reconcile.Result, error) {
-	if !common.AIGatewayAuthEnabled() {
-		return reconcile.Result{}, r.deleteOutputs(ctx)
-	}
-
 	gateway := unstructuredObject(gatewayGVK)
 	if err := r.client.Get(ctx, types.NamespacedName{Name: r.gatewayName, Namespace: r.gatewayNamespace}, gateway); err != nil {
 		return reconcile.Result{}, fmt.Errorf("reading ai gateway: %w", err)
@@ -119,22 +117,36 @@ func (r *gatewayAuthReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 		return reconcile.Result{}, fmt.Errorf("listing ai gateway routes: %w", err)
 	}
 
-	keys, warnings := resolveGatewayKeys(secrets.Items, routes.Items, r.gatewayName, r.gatewayNamespace)
-	for _, warning := range warnings {
-		log.FromContext(ctx).Info(warning)
-	}
+	if common.AIGatewayAuthEnabled() {
+		keys, warnings := resolveGatewayKeys(secrets.Items, routes.Items, r.gatewayName, r.gatewayNamespace)
+		for _, warning := range warnings {
+			log.FromContext(ctx).Info(warning)
+		}
 
-	placeholder, err := r.placeholderKey(ctx)
-	if err != nil {
+		placeholder, err := r.placeholderKey(ctx)
+		if err != nil {
+			return reconcile.Result{}, err
+		}
+		credentials := buildGatewayCredentials(r.outputName(), r.gatewayNamespace, placeholder, keys)
+		if err := common.Apply(ctx, r.client, gateway, credentials); err != nil {
+			return reconcile.Result{}, fmt.Errorf("applying ai gateway credentials: %w", err)
+		}
+		policy := buildGatewayAuthPolicy(r.outputName(), r.gatewayName, r.gatewayNamespace, keys)
+		if err := common.Apply(ctx, r.client, gateway, policy); err != nil {
+			return reconcile.Result{}, fmt.Errorf("applying ai gateway security policy: %w", err)
+		}
+	} else if err := r.deleteOutputs(ctx); err != nil {
 		return reconcile.Result{}, err
 	}
-	credentials := buildGatewayCredentials(r.outputName(), r.gatewayNamespace, placeholder, keys)
-	if err := common.Apply(ctx, r.client, gateway, credentials); err != nil {
-		return reconcile.Result{}, fmt.Errorf("applying ai gateway credentials: %w", err)
+	if common.RateLimitRedisURL() == "" {
+		return reconcile.Result{}, r.deleteTokenLimitPolicy(ctx)
 	}
-	policy := buildGatewayAuthPolicy(r.outputName(), r.gatewayName, r.gatewayNamespace, keys)
-	if err := common.Apply(ctx, r.client, gateway, policy); err != nil {
-		return reconcile.Result{}, fmt.Errorf("applying ai gateway security policy: %w", err)
+	tokenPolicy, ok := buildGatewayTokenLimitPolicy(r.gatewayName, r.gatewayNamespace, routes.Items)
+	if !ok {
+		return reconcile.Result{}, r.deleteTokenLimitPolicy(ctx)
+	}
+	if err := common.Apply(ctx, r.client, gateway, tokenPolicy); err != nil {
+		return reconcile.Result{}, fmt.Errorf("applying ai gateway token limit policy: %w", err)
 	}
 	return reconcile.Result{}, nil
 }
@@ -163,6 +175,16 @@ func (r *gatewayAuthReconciler) deleteOutputs(ctx context.Context) error {
 	credentials := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: r.outputName(), Namespace: r.gatewayNamespace}}
 	if err := r.client.Delete(ctx, credentials); client.IgnoreNotFound(err) != nil {
 		return fmt.Errorf("deleting ai gateway credentials: %w", err)
+	}
+	return nil
+}
+
+func (r *gatewayAuthReconciler) deleteTokenLimitPolicy(ctx context.Context) error {
+	policy := unstructuredObject(backendTrafficPolicyGVK)
+	policy.SetName(r.gatewayName + gatewayTokenLimitSuffix)
+	policy.SetNamespace(r.gatewayNamespace)
+	if err := r.client.Delete(ctx, policy); client.IgnoreNotFound(err) != nil && !meta.IsNoMatchError(err) {
+		return fmt.Errorf("deleting ai gateway token limit policy: %w", err)
 	}
 	return nil
 }
@@ -331,6 +353,70 @@ func buildGatewayAuthPolicy(name, gatewayName, namespace string, keys []gatewayK
 	policy.SetGroupVersionKind(securityPolicyGVK)
 	policy.SetLabels(gatewayObjectLabels())
 	return policy
+}
+
+func buildGatewayTokenLimitPolicy(
+	gatewayName,
+	namespace string,
+	routes []unstructured.Unstructured,
+) (*unstructured.Unstructured, bool) {
+	quotaBucketHeader := "x-user-id"
+	if common.AIGatewayAuthEnabled() {
+		quotaBucketHeader = aiGatewayKeyIDHeader
+	}
+	rules := make([]any, 0, len(routes))
+	for i := range routes {
+		route := &routes[i]
+		if !routeAttachedToGateway(route, gatewayName, namespace) {
+			continue
+		}
+		limit := defaultTokenLimitPerHour
+		if raw := route.GetAnnotations()[aiGatewayTokenLimitAnnotation]; raw != "" {
+			parsed, err := strconv.ParseInt(raw, 10, 32)
+			if err != nil || parsed < 1 {
+				continue
+			}
+			limit = int32(parsed)
+		}
+		for _, model := range aiGatewayRouteModels(route) {
+			rules = append(rules, map[string]any{
+				"clientSelectors": []any{map[string]any{
+					"headers": []any{
+						map[string]any{"name": quotaBucketHeader, "type": "Distinct"},
+						map[string]any{"name": aiGatewayModelHeader, "type": "Exact", "value": model},
+					},
+				}},
+				"limit": map[string]any{"requests": int64(limit), "unit": "Hour"},
+				"cost": map[string]any{
+					"request": map[string]any{"from": "Number", "number": int64(0)},
+					"response": map[string]any{
+						"from": "Metadata",
+						"metadata": map[string]any{
+							"namespace": "io.envoy.ai_gateway",
+							"key":       "llm_total_token",
+						},
+					},
+				},
+			})
+		}
+	}
+	if len(rules) == 0 {
+		return nil, false
+	}
+	policy := unstructuredObject(backendTrafficPolicyGVK)
+	policy.SetName(gatewayName + gatewayTokenLimitSuffix)
+	policy.SetNamespace(namespace)
+	policy.Object["spec"] = map[string]any{
+		"targetRefs": []any{map[string]any{
+			"group": gatewayGVK.Group, "kind": gatewayGVK.Kind, "name": gatewayName,
+		}},
+		"rateLimit": map[string]any{
+			"type":   "Global",
+			"global": map[string]any{"rules": rules},
+		},
+	}
+	policy.SetLabels(gatewayObjectLabels())
+	return policy, true
 }
 
 func gatewayObjectLabels(extra ...string) map[string]string {
