@@ -168,11 +168,14 @@ func TestBuildInferenceService(t *testing.T) {
 func TestBuildInferenceServiceIdentity(t *testing.T) {
 	c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
 		Parameters: rawJSON(t, components.ModelServerCustomSpec{
-			ModelFormat:              "sklearn",
-			ServiceAccountName:       "model-reader",
-			Labels:                   map[string]string{"cost-center": "ml"},
-			Annotations:              map[string]string{"sidecar.istio.io/inject": "false"},
-			SecurityContext:          &corev1.PodSecurityContext{RunAsNonRoot: ptr.To(true)},
+			ModelFormat:        "sklearn",
+			ServiceAccountName: "model-reader",
+			Labels:             map[string]string{"cost-center": "ml"},
+			Annotations:        map[string]string{"sidecar.istio.io/inject": "false"},
+			SecurityContext: &corev1.PodSecurityContext{
+				RunAsNonRoot:       ptr.To(true),
+				SupplementalGroups: []int64{1001, 1002},
+			},
 			ContainerSecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: ptr.To(false)},
 		}),
 	})
@@ -196,6 +199,7 @@ func TestBuildInferenceServiceIdentity(t *testing.T) {
 	}
 	p := spec.Predictor
 	if p.ServiceAccountName != "model-reader" || p.SecurityContext == nil || !*p.SecurityContext.RunAsNonRoot ||
+		!reflect.DeepEqual(p.SecurityContext.SupplementalGroups, []int64{1001, 1002}) ||
 		p.Model.SecurityContext == nil || *p.Model.SecurityContext.AllowPrivilegeEscalation {
 		t.Fatalf("predictor = %+v, model security context = %+v", p, p.Model.SecurityContext)
 	}

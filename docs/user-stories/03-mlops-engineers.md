@@ -193,6 +193,7 @@ zone, taints), so that expensive accelerators are used correctly.
 **Acceptance criteria**
 - Node selectors / tolerations / affinity reach the generated workload.
 - GPU resource requests target the intended accelerator class.
+- Predictor supplemental group IDs reach the generated pod security context.
 
 **Provider mapping**
 ```yaml
@@ -210,6 +211,16 @@ components:
 The provider also adds the GPU resource taint toleration and applies topology
 spread constraints derived by OpenEverest. Inline `config` remains available
 for lower-level runtime-specific scheduling.
+
+Predictor pod supplemental groups are first-class in the **Scheduling** section:
+
+```yaml
+components:
+  predictor:
+    parameters:
+      securityContext:
+        supplementalGroups: [1001, 1002]
+```
 
 ---
 

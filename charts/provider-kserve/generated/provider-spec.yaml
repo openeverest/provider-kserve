@@ -2444,6 +2444,26 @@ spec:
               groupType: bordered
               label: Pod scheduling policy
               uiType: group
+            supplementalGroups:
+              fieldParams:
+                addButtonLabel: Add group
+                helperText: Additional Linux group IDs applied to the predictor pod.
+                label: Supplemental groups
+              itemTemplate:
+                fieldParams:
+                  label: Group ID
+                uiType: number
+                validation:
+                  int: true
+                  min: 0
+                  safe: true
+              path: spec.components.predictor.parameters.securityContext.supplementalGroups
+              uiType: list
+              validation:
+                unique: true
+          componentsOrder:
+            - podSchedulingPolicy
+            - supplementalGroups
           label: Scheduling
       sectionsOrder:
         - basicInfo
