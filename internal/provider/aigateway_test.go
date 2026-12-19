@@ -204,8 +204,8 @@ func TestBuildTokenRateLimitPolicy(t *testing.T) {
 		t.Fatalf("request cost = %v, want 0", requestCost)
 	}
 	headers := rule["clientSelectors"].([]any)[0].(map[string]any)["headers"].([]any)
-	if len(headers) != 2 {
-		t.Fatalf("quota selectors = %#v, want key and model", headers)
+	if len(headers) != 1 || headers[0].(map[string]any)["name"] != aiGatewayModelHeader {
+		t.Fatalf("quota selectors = %#v, want model", headers)
 	}
 	targets, _, _ := unstructured.NestedSlice(policy.Object, "spec", "targetRefs")
 	target := targets[0].(map[string]any)

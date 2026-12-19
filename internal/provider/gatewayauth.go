@@ -360,10 +360,6 @@ func buildGatewayTokenLimitPolicy(
 	namespace string,
 	routes []unstructured.Unstructured,
 ) (*unstructured.Unstructured, bool) {
-	quotaBucketHeader := "x-user-id"
-	if common.AIGatewayAuthEnabled() {
-		quotaBucketHeader = aiGatewayKeyIDHeader
-	}
 	rules := make([]any, 0, len(routes))
 	for i := range routes {
 		route := &routes[i]
@@ -382,7 +378,6 @@ func buildGatewayTokenLimitPolicy(
 			rules = append(rules, map[string]any{
 				"clientSelectors": []any{map[string]any{
 					"headers": []any{
-						map[string]any{"name": quotaBucketHeader, "type": "Distinct"},
 						map[string]any{"name": aiGatewayModelHeader, "type": "Exact", "value": model},
 					},
 				}},
