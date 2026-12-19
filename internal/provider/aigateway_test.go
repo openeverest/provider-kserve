@@ -175,7 +175,7 @@ func TestBuildTokenRateLimitPolicy(t *testing.T) {
 	t.Parallel()
 
 	limit := int32(2500)
-	policy := buildTokenRateLimitPolicy("chat", "models", "llama", &limit)
+	policy := buildTokenRateLimitPolicy("chat", "models", &limit)
 
 	rules, found, err := unstructured.NestedSlice(
 		policy.Object,
@@ -196,6 +196,10 @@ func TestBuildTokenRateLimitPolicy(t *testing.T) {
 	if requestCost != int64(0) {
 		t.Fatalf("request cost = %v, want 0", requestCost)
 	}
+	headers := rule["clientSelectors"].([]any)[0].(map[string]any)["headers"].([]any)
+	if len(headers) != 1 {
+		t.Fatalf("quota selectors = %#v, want only the authenticated key", headers)
+	}
 }
 
 func TestTokenRateLimitBucketsByKeyWhenAuthEnabled(t *testing.T) {
@@ -212,7 +216,7 @@ func TestTokenRateLimitBucketsByKeyWhenAuthEnabled(t *testing.T) {
 			t.Setenv("AI_GATEWAY_ENABLED", "true")
 			t.Setenv("AI_GATEWAY_AUTH_ENABLED", tt.authEnabled)
 
-			policy := buildTokenRateLimitPolicy("chat", "models", "llama", nil)
+			policy := buildTokenRateLimitPolicy("chat", "models", nil)
 			rules, _, _ := unstructured.NestedSlice(policy.Object, "spec", "rateLimit", "global", "rules")
 			selectors := rules[0].(map[string]any)["clientSelectors"].([]any)
 			headers := selectors[0].(map[string]any)["headers"].([]any)

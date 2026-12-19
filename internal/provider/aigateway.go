@@ -102,7 +102,7 @@ func syncAIGateway(c *controller.Context, modelName string, tokenLimit *int32, b
 		return deleteAIGatewayObject(c, backendTrafficPolicyGVK, "-token-limit")
 	}
 
-	policy := buildTokenRateLimitPolicy(c.Name(), c.Instance().Namespace, modelName, tokenLimit)
+	policy := buildTokenRateLimitPolicy(c.Name(), c.Instance().Namespace, tokenLimit)
 	setInstanceObjectLabels(c, policy)
 	if err := common.Apply(c.Context(), c.Client(), c.Instance(), policy); err != nil {
 		return fmt.Errorf("applying ai gateway token rate limit: %w", err)
@@ -365,8 +365,7 @@ func buildAIGatewayRoute(
 
 func buildTokenRateLimitPolicy(
 	instanceName,
-	namespace,
-	modelName string,
+	namespace string,
 	configuredLimit *int32,
 ) *unstructured.Unstructured {
 	limit := defaultTokenLimitPerHour
@@ -395,12 +394,7 @@ func buildTokenRateLimitPolicy(
 				"global": map[string]any{
 					"rules": []any{map[string]any{
 						"clientSelectors": []any{map[string]any{
-							"headers": []any{
-								map[string]any{"name": quotaBucketHeader, "type": "Distinct"},
-								map[string]any{
-									"name": aiGatewayModelHeader, "type": "Exact", "value": modelName,
-								},
-							},
+							"headers": []any{map[string]any{"name": quotaBucketHeader, "type": "Distinct"}},
 						}},
 						"limit": map[string]any{
 							"requests": int64(limit),
