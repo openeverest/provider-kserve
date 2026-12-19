@@ -33,6 +33,10 @@ spec:
             file: 00-assert-ready.yaml
 
     - name: infer-restart-rollout
+      # Restarts vLLM twice (Pod deletion, then rollout). That took 7m on a
+      # GitHub runner; the 10m default exec timeout leaves too little headroom.
+      timeouts:
+        exec: 20m
       try:
         - script:
             content: |

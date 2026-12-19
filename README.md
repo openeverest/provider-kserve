@@ -1327,7 +1327,9 @@ make generate    # vendored runtimes, storage container, presets and generated s
 
 Requires Go (see [go.mod](go.mod)), Docker, Helm, kubectl, and a Kubernetes cluster you can
 reach. For local development we recommend [k3d](https://k3d.io) — `make dev-up` creates the
-cluster for you.
+cluster for you. On Linux it loads the `br_netfilter` kernel module first (it may ask for
+`sudo`): without it, Pods cannot reach a Service whose backend runs on the same k3d node,
+and DNS, webhooks and Gateway traffic fail depending on Pod placement.
 
 ```bash
 make dev-up             # local k3d cluster + Tilt dev environment
