@@ -72,12 +72,12 @@ helm upgrade -i cert-manager jetstack/cert-manager -n cert-manager --create-name
 ```sh
 helm repo add openeverest https://openeverest.github.io/helm-charts/
 helm upgrade -i everest openeverest/openeverest -n everest-system --create-namespace \
-  --devel --version 2.0.0-alpha.1 \
+  --devel --version 2.0.0-alpha.2 \
   --set server.initialAdminPassword=<admin-password> \
   --wait
 
 # Helm does not upgrade CRDs on an existing release; re-apply the ones matching the release.
-base=https://raw.githubusercontent.com/openeverest/openeverest/v2.0.0-alpha.1/config/crd/bases
+base=https://raw.githubusercontent.com/openeverest/openeverest/v2.0.0-alpha.2/config/crd/bases
 for f in core.openeverest.io_providers core.openeverest.io_instances \
          core.openeverest.io_instancepresets core.openeverest.io_clusterinstancepresets \
          monitoring.openeverest.io_monitoringclasses monitoring.openeverest.io_monitoringdestinations \
