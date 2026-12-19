@@ -15,6 +15,11 @@ spec:
       type: vllm
       replicas: 1
       resources:
+        # Requests below the limits leave room for the surge Pod during a
+        # rollout: the model PVC pins both Pods to one node.
+        requests:
+          cpu: 250m
+          memory: 1Gi
         limits:
           cpu: "2"
           memory: 4Gi
