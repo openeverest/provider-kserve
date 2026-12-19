@@ -50,6 +50,70 @@ spec:
       port: 6379
       targetPort: redis
 ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: envoy-ai-gateway-ratelimit
+  namespace: default
+  labels:
+    app: envoy-ai-gateway-ratelimit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: envoy-ai-gateway-ratelimit
+  template:
+    metadata:
+      labels:
+        app: envoy-ai-gateway-ratelimit
+    spec:
+      containers:
+        - name: ratelimit
+          image: mirror.gcr.io/envoyproxy/ratelimit:1631871c
+          command:
+            - /bin/ratelimit
+          args:
+            - --quotaRateLimitServiceAddr=envoy-ai-gateway-ratelimit.default
+          env:
+            - name: REDIS_SOCKET_TYPE
+              value: tcp
+            - name: REDIS_URL
+              value: ai-gateway-redis.default:6379
+            - name: RUNTIME_ROOT
+              value: /data
+            - name: RUNTIME_SUBDIRECTORY
+              value: ratelimit
+            - name: USE_STATSD
+              value: "false"
+            - name: CONFIG_TYPE
+              value: GRPC_XDS_SOTW
+            - name: CONFIG_GRPC_XDS_NODE_ID
+              value: envoy-ai-gateway-ratelimit
+            - name: CONFIG_GRPC_XDS_SERVER_URL
+              value: ai-gateway-controller.default:18002
+            - name: GRPC_PORT
+              value: "8081"
+          ports:
+            - name: grpc
+              containerPort: 8081
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: envoy-ai-gateway-ratelimit
+  namespace: default
+spec:
+  selector:
+    app: envoy-ai-gateway-ratelimit
+  ports:
+    - name: grpc
+      port: 8081
+      targetPort: grpc
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

@@ -815,7 +815,12 @@ func syncPredictorAIGateway(c *controller.Context, topo predictor.PredictorTopol
 // predictorAIBackendRef routes to the AIServiceBackend. Clients send the
 // Instance name as the model; servers that check it get servedModelName.
 func predictorAIBackendRef(backendName, instanceName string, params components.ModelServerCustomSpec) map[string]any {
-	ref := map[string]any{"name": backendName}
+	ref := map[string]any{
+		"group":             aiServiceBackendGVK.Group,
+		"kind":              aiServiceBackendGVK.Kind,
+		"name":              backendName,
+		"modelNameOverride": instanceName,
+	}
 	if params.ServedModelName != "" && params.ServedModelName != instanceName {
 		ref["modelNameOverride"] = params.ServedModelName
 	}

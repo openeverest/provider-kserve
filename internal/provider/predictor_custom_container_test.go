@@ -257,9 +257,9 @@ func TestPredictorAIBackendRef(t *testing.T) {
 		servedModelName string
 		want            map[string]any
 	}{
-		{name: "unset", want: map[string]any{"name": "chat-ai-gateway"}},
-		{name: "same as the Instance", servedModelName: "chat", want: map[string]any{"name": "chat-ai-gateway"}},
-		{name: "server name", servedModelName: "Qwen/Qwen3-0.6B", want: map[string]any{"name": "chat-ai-gateway", "modelNameOverride": "Qwen/Qwen3-0.6B"}},
+		{name: "unset", want: map[string]any{"group": aiServiceBackendGVK.Group, "kind": aiServiceBackendGVK.Kind, "name": "chat-ai-gateway", "modelNameOverride": "chat"}},
+		{name: "same as the Instance", servedModelName: "chat", want: map[string]any{"group": aiServiceBackendGVK.Group, "kind": aiServiceBackendGVK.Kind, "name": "chat-ai-gateway", "modelNameOverride": "chat"}},
+		{name: "server name", servedModelName: "Qwen/Qwen3-0.6B", want: map[string]any{"group": aiServiceBackendGVK.Group, "kind": aiServiceBackendGVK.Kind, "name": "chat-ai-gateway", "modelNameOverride": "Qwen/Qwen3-0.6B"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

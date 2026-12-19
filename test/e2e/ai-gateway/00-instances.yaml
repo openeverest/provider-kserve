@@ -50,7 +50,7 @@ spec:
     type: predictor
     parameters:
       externalAccess: EnvoyAIGateway
-      tokenLimitPerHour: 100
+      tokenLimitPerHour: 1
   components:
     predictor:
       type: modelServer

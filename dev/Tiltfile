@@ -309,6 +309,7 @@ if enable_ai_gateway:
 set -eu
 kubectl apply -f {0}/resources/ai-gateway-infra.yaml
 kubectl -n {1} rollout status deployment/ai-gateway-redis --timeout=5m
+kubectl -n {1} rollout status deployment/envoy-ai-gateway-ratelimit --timeout=5m
 redis_ip=$(kubectl -n {1} get pod -l app=ai-gateway-redis -o jsonpath='{{.items[0].status.podIP}}')
 test -n "$redis_ip"
 kubectl -n {1} create secret generic ai-gateway-redis \
@@ -362,6 +363,7 @@ if enable_ai_gateway:
         '--set', 'envoy-ai-gateway.enabled=true',
         '--set-string', 'envoy-ai-gateway.controller.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-controller',
         '--set-string', 'envoy-ai-gateway.extProc.image.repository=mirror.gcr.io/envoyproxy/ai-gateway-extproc',
+        '--set-string', 'envoy-ai-gateway.controller.quotaRateLimitServiceAddr=envoy-ai-gateway-ratelimit.default',
         '--set', 'aiGateway.hostNetwork=true',
     ]
 if enable_metrics:

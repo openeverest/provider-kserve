@@ -44,6 +44,7 @@
     - aigatewayroutes
     - aiservicebackends
     - backendsecuritypolicies
+    - quotapolicies
   verbs:
     - create
     - delete

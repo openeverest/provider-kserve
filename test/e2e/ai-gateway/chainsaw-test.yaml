@@ -39,6 +39,7 @@ spec:
             content: |
               set -eu
               kubectl -n default rollout status deployment/ai-gateway-redis --timeout=5m
+              kubectl -n default rollout status deployment/envoy-ai-gateway-ratelimit --timeout=5m
               kubectl -n default wait deployment/envoy-ratelimit \
                 --for=create --timeout=5m
               kubectl -n default rollout status deployment/envoy-ratelimit --timeout=5m
@@ -164,10 +165,10 @@ spec:
               jq -e '.choices[0].message.content == "backend key forwarded"' \
                 "$state_dir/response.json" >/dev/null
 
-              llm_request="{\"model\":\"$llm_model\",\"messages\":[{\"role\":\"user\",\"content\":\"Say hello\"}],\"max_tokens\":8,\"temperature\":0}"
+              llm_request="{\"model\":\"$predictor_model\",\"messages\":[{\"role\":\"user\",\"content\":\"Quota test\"}],\"max_tokens\":8,\"temperature\":0}"
               quota_hit=false
               for attempt in $(seq 1 12); do
-                code=$(request "$llm_key" /v1/chat/completions "$llm_request" "$state_dir/response.json")
+                code=$(request "$predictor_key" /v1/chat/completions "$llm_request" "$state_dir/response.json")
                 echo "quota attempt $attempt returned $code" >>"$debug_log"
                 cat "$state_dir/response.json" >>"$debug_log"
                 echo >>"$debug_log"

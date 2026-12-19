@@ -22,10 +22,9 @@ import (
 )
 
 const (
-	defaultTokenLimitPerHour      int32 = 1000
-	aiGatewayRouteSuffix                = "-ai-gateway"
-	inferencePoolSuffix                 = "-inference-pool"
-	aiGatewayTokenLimitAnnotation       = "openeverest.io/ai-gateway-token-limit"
+	defaultTokenLimitPerHour int32 = 1000
+	aiGatewayRouteSuffix           = "-ai-gateway"
+	inferencePoolSuffix            = "-inference-pool"
 
 	aiGatewayModelHeader = "x-ai-eg-model"
 	// aiGatewayKeyIDHeader carries the authenticated key ID; the Gateway strips
@@ -53,6 +52,9 @@ var (
 	}
 	backendSecurityPolicyGVK = schema.GroupVersionKind{
 		Group: "aigateway.envoyproxy.io", Version: "v1beta1", Kind: "BackendSecurityPolicy",
+	}
+	quotaPolicyGVK = schema.GroupVersionKind{
+		Group: "aigateway.envoyproxy.io", Version: "v1alpha1", Kind: "QuotaPolicy",
 	}
 	envoyBackendGVK = schema.GroupVersionKind{
 		Group: "gateway.envoyproxy.io", Version: "v1alpha1", Kind: "Backend",
@@ -90,14 +92,26 @@ func syncAIGateway(c *controller.Context, modelName string, tokenLimit *int32, b
 		}
 	}
 
-	route := buildAIGatewayRoute(c.Name(), c.Instance().Namespace, modelName, gatewayName, gatewayNamespace, backendRef, tokenLimit)
+	route := buildAIGatewayRoute(c.Name(), c.Instance().Namespace, modelName, gatewayName, gatewayNamespace, backendRef)
 	setInstanceObjectLabels(c, route)
 	if err := common.Apply(c.Context(), c.Client(), c.Instance(), route); err != nil {
 		return fmt.Errorf("applying ai gateway route: %w", err)
 	}
 
-	// Per-key token quotas are aggregated into one Gateway-scoped policy by
-	// the gateway auth reconciler. Remove policies created by older releases.
+	if common.RateLimitRedisURL() == "" || backendRef["kind"] != aiServiceBackendGVK.Kind {
+		return deleteAIGatewayObject(c, quotaPolicyGVK, "-token-limit")
+	}
+	name := knativekmeta.ChildName(c.Name(), "-token-limit")
+	quotaModel := modelName
+	if override, _ := backendRef["modelNameOverride"].(string); override != "" {
+		quotaModel = override
+	}
+	policy := buildQuotaPolicy(c.Name(), c.Instance().Namespace, quotaModel, tokenLimit)
+	policy.SetName(name)
+	setInstanceObjectLabels(c, policy)
+	if err := common.Apply(c.Context(), c.Client(), c.Instance(), policy); err != nil {
+		return fmt.Errorf("applying ai gateway quota policy: %w", err)
+	}
 	return deleteAIGatewayObject(c, backendTrafficPolicyGVK, "-token-limit")
 }
 
@@ -117,6 +131,9 @@ func setInstanceObjectLabels(c *controller.Context, objects ...metav1.Object) {
 
 func cleanupAIGateway(c *controller.Context) error {
 	if err := deleteAIGatewayObject(c, aiGatewayRouteGVK, aiGatewayRouteSuffix); err != nil {
+		return err
+	}
+	if err := deleteAIGatewayObject(c, quotaPolicyGVK, "-token-limit"); err != nil {
 		return err
 	}
 	return deleteAIGatewayObject(c, backendTrafficPolicyGVK, "-token-limit")
@@ -312,7 +329,6 @@ func buildAIGatewayRoute(
 	gatewayName,
 	gatewayNamespace string,
 	backendRef map[string]any,
-	configuredLimit *int32,
 ) *unstructured.Unstructured {
 	name := knativekmeta.ChildName(instanceName, aiGatewayRouteSuffix)
 	parent := map[string]any{
@@ -352,12 +368,35 @@ func buildAIGatewayRoute(
 		},
 	}}
 	route.SetGroupVersionKind(aiGatewayRouteGVK)
+	return route
+}
+
+func buildQuotaPolicy(instanceName, namespace, modelName string, configuredLimit *int32) *unstructured.Unstructured {
 	limit := defaultTokenLimitPerHour
 	if configuredLimit != nil {
 		limit = *configuredLimit
 	}
-	route.SetAnnotations(map[string]string{aiGatewayTokenLimitAnnotation: strconv.FormatInt(int64(limit), 10)})
-	return route
+	policy := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": quotaPolicyGVK.GroupVersion().String(),
+		"kind":       quotaPolicyGVK.Kind,
+		"metadata":   map[string]any{"name": knativekmeta.ChildName(instanceName, "-token-limit"), "namespace": namespace},
+		"spec": map[string]any{
+			"targetRefs": []any{map[string]any{
+				"group": aiServiceBackendGVK.Group, "kind": aiServiceBackendGVK.Kind, "name": aiGatewayRouteName(instanceName),
+			}},
+			"perModelQuotas": []any{map[string]any{
+				"modelName": modelName,
+				"quota": map[string]any{
+					"mode": "Shared",
+					"defaultBucket": map[string]any{
+						"limit": int64(limit), "duration": "1h",
+					},
+				},
+			}},
+		},
+	}}
+	policy.SetGroupVersionKind(quotaPolicyGVK)
+	return policy
 }
 
 // aiGatewayConnectionDetails returns the gateway address, model and API key

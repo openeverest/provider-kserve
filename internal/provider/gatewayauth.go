@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -32,7 +31,6 @@ const (
 	gatewayAuthControllerName = "ai-gateway-auth"
 	gatewayAuthSuffix         = "-api-keys"
 	gatewayCredentialsLabel   = "openeverest.io/ai-gateway-credentials"
-	gatewayTokenLimitSuffix   = "-token-limits"
 	// gatewayPlaceholderClientID keeps apiKeyAuth valid when no keys exist. It
 	// has no authorization rule, so it can never reach a model.
 	gatewayPlaceholderClientID = "placeholder"
@@ -138,16 +136,6 @@ func (r *gatewayAuthReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 	} else if err := r.deleteOutputs(ctx); err != nil {
 		return reconcile.Result{}, err
 	}
-	if common.RateLimitRedisURL() == "" {
-		return reconcile.Result{}, r.deleteTokenLimitPolicy(ctx)
-	}
-	tokenPolicy, ok := buildGatewayTokenLimitPolicy(r.gatewayName, r.gatewayNamespace, routes.Items)
-	if !ok {
-		return reconcile.Result{}, r.deleteTokenLimitPolicy(ctx)
-	}
-	if err := common.Apply(ctx, r.client, gateway, tokenPolicy); err != nil {
-		return reconcile.Result{}, fmt.Errorf("applying ai gateway token limit policy: %w", err)
-	}
 	return reconcile.Result{}, nil
 }
 
@@ -175,16 +163,6 @@ func (r *gatewayAuthReconciler) deleteOutputs(ctx context.Context) error {
 	credentials := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: r.outputName(), Namespace: r.gatewayNamespace}}
 	if err := r.client.Delete(ctx, credentials); client.IgnoreNotFound(err) != nil {
 		return fmt.Errorf("deleting ai gateway credentials: %w", err)
-	}
-	return nil
-}
-
-func (r *gatewayAuthReconciler) deleteTokenLimitPolicy(ctx context.Context) error {
-	policy := unstructuredObject(backendTrafficPolicyGVK)
-	policy.SetName(r.gatewayName + gatewayTokenLimitSuffix)
-	policy.SetNamespace(r.gatewayNamespace)
-	if err := r.client.Delete(ctx, policy); client.IgnoreNotFound(err) != nil && !meta.IsNoMatchError(err) {
-		return fmt.Errorf("deleting ai gateway token limit policy: %w", err)
 	}
 	return nil
 }
@@ -353,65 +331,6 @@ func buildGatewayAuthPolicy(name, gatewayName, namespace string, keys []gatewayK
 	policy.SetGroupVersionKind(securityPolicyGVK)
 	policy.SetLabels(gatewayObjectLabels())
 	return policy
-}
-
-func buildGatewayTokenLimitPolicy(
-	gatewayName,
-	namespace string,
-	routes []unstructured.Unstructured,
-) (*unstructured.Unstructured, bool) {
-	rules := make([]any, 0, len(routes))
-	for i := range routes {
-		route := &routes[i]
-		if !routeAttachedToGateway(route, gatewayName, namespace) {
-			continue
-		}
-		limit := defaultTokenLimitPerHour
-		if raw := route.GetAnnotations()[aiGatewayTokenLimitAnnotation]; raw != "" {
-			parsed, err := strconv.ParseInt(raw, 10, 32)
-			if err != nil || parsed < 1 {
-				continue
-			}
-			limit = int32(parsed)
-		}
-		for _, model := range aiGatewayRouteModels(route) {
-			rules = append(rules, map[string]any{
-				"clientSelectors": []any{map[string]any{
-					"headers": []any{
-						map[string]any{"name": aiGatewayModelHeader, "type": "Exact", "value": model},
-					},
-				}},
-				"limit": map[string]any{"requests": int64(limit), "unit": "Hour"},
-				"cost": map[string]any{
-					"request": map[string]any{"from": "Number", "number": int64(0)},
-					"response": map[string]any{
-						"from": "Metadata",
-						"metadata": map[string]any{
-							"namespace": "io.envoy.ai_gateway",
-							"key":       "llm_total_token",
-						},
-					},
-				},
-			})
-		}
-	}
-	if len(rules) == 0 {
-		return nil, false
-	}
-	policy := unstructuredObject(backendTrafficPolicyGVK)
-	policy.SetName(gatewayName + gatewayTokenLimitSuffix)
-	policy.SetNamespace(namespace)
-	policy.Object["spec"] = map[string]any{
-		"targetRefs": []any{map[string]any{
-			"group": gatewayGVK.Group, "kind": gatewayGVK.Kind, "name": gatewayName,
-		}},
-		"rateLimit": map[string]any{
-			"type":   "Global",
-			"global": map[string]any{"rules": rules},
-		},
-	}
-	policy.SetLabels(gatewayObjectLabels())
-	return policy, true
 }
 
 func gatewayObjectLabels(extra ...string) map[string]string {

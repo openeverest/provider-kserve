@@ -348,6 +348,7 @@ func checkAIGateway(env environment, matrix Matrix, options Options) []Issue {
 	aiGatewayCRDs := []string{
 		"aigatewayroutes.aigateway.envoyproxy.io",
 		"aiservicebackends.aigateway.envoyproxy.io",
+		"quotapolicies.aigateway.envoyproxy.io",
 	}
 	envoyVersion := dependencyVersion(matrix, "gateway-helm")
 	aiGatewayVersion := dependencyVersion(matrix, "ai-gateway-helm")

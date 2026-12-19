@@ -145,7 +145,7 @@ func TestEnsureAIGatewayKey(t *testing.T) {
 }
 
 func aiGatewayRouteObject(namespace, name, gatewayName, gatewayNamespace string, models ...string) *unstructured.Unstructured {
-	route := buildAIGatewayRoute(strings.TrimSuffix(name, aiGatewayRouteSuffix), namespace, "", gatewayName, gatewayNamespace, inferencePoolBackendRef(strings.TrimSuffix(name, aiGatewayRouteSuffix)), nil)
+	route := buildAIGatewayRoute(strings.TrimSuffix(name, aiGatewayRouteSuffix), namespace, "", gatewayName, gatewayNamespace, inferencePoolBackendRef(strings.TrimSuffix(name, aiGatewayRouteSuffix)))
 	var matches []any
 	for _, model := range models {
 		matches = append(matches, map[string]any{

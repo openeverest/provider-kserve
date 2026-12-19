@@ -122,7 +122,7 @@ func TestRoutingConfigRefs(t *testing.T) {
 func TestBuildAIGatewayRoute(t *testing.T) {
 	t.Parallel()
 
-	route := buildAIGatewayRoute("chat", "models", "llama", "shared", "gateway-system", inferencePoolBackendRef("chat"), nil)
+	route := buildAIGatewayRoute("chat", "models", "llama", "shared", "gateway-system", inferencePoolBackendRef("chat"))
 	if route.GetName() != "chat-ai-gateway" {
 		t.Fatalf("route name = %q, want chat-ai-gateway", route.GetName())
 	}
@@ -160,7 +160,7 @@ func TestBuildAIGatewayRoute(t *testing.T) {
 func TestSetInstanceObjectLabels(t *testing.T) {
 	t.Parallel()
 
-	route := buildAIGatewayRoute("llama", "ns", "llama", "shared", "gateway-system", inferencePoolBackendRef("llama"), nil)
+	route := buildAIGatewayRoute("llama", "ns", "llama", "shared", "gateway-system", inferencePoolBackendRef("llama"))
 	setInstanceObjectLabels(keyContext(t, nil), route)
 
 	labels := route.GetLabels()
@@ -175,42 +175,25 @@ func TestBuildTokenRateLimitPolicy(t *testing.T) {
 	t.Parallel()
 
 	limit := int32(2500)
-	route := aiGatewayRouteObject("models", "chat-ai-gateway", "shared", "gateway-system", "llama")
-	annotations := route.GetAnnotations()
-	annotations[aiGatewayTokenLimitAnnotation] = "2500"
-	route.SetAnnotations(annotations)
-	policy, ok := buildGatewayTokenLimitPolicy("shared", "gateway-system", []unstructured.Unstructured{*route})
-	if !ok {
-		t.Fatal("token policy was not built")
-	}
+	policy := buildQuotaPolicy("chat", "models", "llama", &limit)
 
 	rules, found, err := unstructured.NestedSlice(
 		policy.Object,
 		"spec",
-		"rateLimit",
-		"global",
-		"rules",
+		"perModelQuotas",
 	)
 	if err != nil || !found || len(rules) != 1 {
 		t.Fatalf("rules = %#v, found %t, err %v", rules, found, err)
 	}
-	rule := rules[0].(map[string]any)
-	gotLimit := rule["limit"].(map[string]any)["requests"]
+	quota := rules[0].(map[string]any)["quota"].(map[string]any)
+	gotLimit := quota["defaultBucket"].(map[string]any)["limit"]
 	if gotLimit != int64(limit) {
 		t.Fatalf("token limit = %v, want %d", gotLimit, limit)
 	}
-	requestCost := rule["cost"].(map[string]any)["request"].(map[string]any)["number"]
-	if requestCost != int64(0) {
-		t.Fatalf("request cost = %v, want 0", requestCost)
-	}
-	headers := rule["clientSelectors"].([]any)[0].(map[string]any)["headers"].([]any)
-	if len(headers) != 1 || headers[0].(map[string]any)["name"] != aiGatewayModelHeader {
-		t.Fatalf("quota selectors = %#v, want model", headers)
-	}
 	targets, _, _ := unstructured.NestedSlice(policy.Object, "spec", "targetRefs")
 	target := targets[0].(map[string]any)
-	if target["kind"] != gatewayGVK.Kind || target["name"] != "shared" {
-		t.Fatalf("quota target = %v, want shared Gateway", target)
+	if target["kind"] != aiServiceBackendGVK.Kind || target["name"] != "chat-ai-gateway" {
+		t.Fatalf("quota target = %v, want AIServiceBackend", target)
 	}
 }
 
