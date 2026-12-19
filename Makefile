@@ -260,7 +260,8 @@ test-upgrade: helm-deps-required ## Upgrade the released chart to the current ch
 test-e2e-predictors: ## Run the existing real predictor E2E suites.
 	. ./test/vars.sh && \
 		test_dirs=$$(find ./test/e2e -mindepth 2 -maxdepth 2 -name chainsaw-test.yaml \
-			! -path './test/e2e/llm-cpu/*' -exec dirname {} \; | sort) && \
+			! -path './test/e2e/llm-cpu/*' ! -path './test/e2e/ai-gateway/*' \
+			-exec dirname {} \; | sort) && \
 		chainsaw test --config ./test/e2e/.chainsaw.yaml \
 			--report-name chainsaw-report-e2e-predictors $$test_dirs
 
@@ -270,10 +271,17 @@ test-e2e-llm-cpu: ## Run the pinned CPU LLM serving and failure E2E suite.
 		chainsaw test --config ./test/e2e/.chainsaw.yaml \
 			--report-name chainsaw-report-e2e-llm-cpu ./test/e2e/llm-cpu
 
+.PHONY: test-e2e-ai-gateway
+test-e2e-ai-gateway: ## Run the Envoy AI Gateway E2E suite (needs ENABLE_AI_GATEWAY=true stack).
+	. ./test/vars.sh && \
+		chainsaw test --config ./test/e2e/.chainsaw.yaml \
+			--report-name chainsaw-report-e2e-ai-gateway ./test/e2e/ai-gateway
+
 .PHONY: test-e2e
 test-e2e: ## Run all e2e tests (chainsaw). Slow: real models, real serving.
 	$(MAKE) test-e2e-predictors
 	$(MAKE) test-e2e-llm-cpu
+	$(MAKE) test-e2e-ai-gateway
 
 ##@ Local Development Cluster
 
