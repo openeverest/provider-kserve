@@ -46,13 +46,14 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "provider-kserve.labels" . | nindent 4 }}
+  annotations:
+    aigateway.envoyproxy.io/gateway-config: {{ include "provider-kserve.aiGatewayName" . | quote }}
   {{- if .Values.aiGateway.tls.enabled }}
   # cert-manager creates the Certificate, so the chart needs no cert-manager CRDs at install.
   {{- with .Values.aiGateway.tls.issuerRef }}
   {{- $issuerName := required "aiGateway.tls.issuerRef.name is required when AI Gateway TLS is enabled" .name }}
   {{- $issuerKind := default "ClusterIssuer" .kind }}
   {{- $issuerGroup := default "cert-manager.io" .group }}
-  annotations:
     {{- if and (eq $issuerKind "ClusterIssuer") (eq $issuerGroup "cert-manager.io") }}
     cert-manager.io/cluster-issuer: {{ $issuerName | quote }}
     {{- else }}
@@ -103,6 +104,22 @@ spec:
         namespaces:
           from: All
     {{- end }}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: GatewayConfig
+metadata:
+  name: {{ include "provider-kserve.aiGatewayName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "provider-kserve.labels" . | nindent 4 }}
+spec:
+  globalLLMRequestCosts:
+    - metadataKey: llm_input_token
+      type: InputToken
+    - metadataKey: llm_output_token
+      type: OutputToken
+    - metadataKey: llm_total_token
+      type: TotalToken
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
