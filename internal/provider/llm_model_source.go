@@ -32,6 +32,9 @@ func validateLLMModelSource(params components.VllmCustomSpec, path *field.Path) 
 	scheme, _, _ := strings.Cut(params.ModelURI, "://")
 	disabled := params.DisableStorageInitializer != nil && *params.DisableStorageInitializer
 	switch {
+	case params.ModelCacheRef != nil && disabled:
+		errs = append(errs, field.Forbidden(path.Child("disableStorageInitializer"),
+			"cannot be true when modelCacheRef is set: cached models are mounted as storage initializer PVCs"))
 	case disabled && (scheme == ociScheme || scheme == ociNativeScheme):
 		// KServe skips model attachment entirely when the storage initializer is
 		// disabled, so the image would never be mounted.

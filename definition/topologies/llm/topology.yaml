@@ -40,6 +40,35 @@ ui:
               valuePath: uri
           validation:
             required: true
+        modelCacheRef:
+          uiType: group
+          groupType: toggleable
+          label: Local model cache
+          description: >-
+            Use an existing KServe LocalModelCache (cluster-scoped) or
+            LocalModelNamespaceCache. The cache must remain owned independently
+            of this Instance.
+          components:
+            name:
+              uiType: text
+              path: spec.components.llmEngine.parameters.modelCacheRef.name
+              fieldParams:
+                label: Cache name
+                helperText: A cache whose source model URI matches the selected model.
+              validation:
+                required: true
+            namespace:
+              uiType: text
+              path: spec.components.llmEngine.parameters.modelCacheRef.namespace
+              fieldParams:
+                label: Cache namespace
+                placeholder: Leave empty for a cluster-scoped cache
+                helperText: >-
+                  Set to this Instance's namespace to reference a
+                  LocalModelNamespaceCache; omit for LocalModelCache.
+          componentsOrder:
+          - name
+          - namespace
         imagePullSecret:
           uiType: text
           path: spec.components.llmEngine.parameters.imagePullSecret
@@ -72,6 +101,7 @@ ui:
             required: true
       componentsOrder:
       - modelURI
+      - modelCacheRef
       - imagePullSecret
       - modelName
       - version

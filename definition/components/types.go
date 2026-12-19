@@ -10,6 +10,18 @@ package components
 
 import corev1 "k8s.io/api/core/v1"
 
+// ModelCacheRef selects an existing KServe local model cache. An empty Namespace
+// references a cluster-scoped LocalModelCache; a Namespace selects the
+// LocalModelNamespaceCache with the same name in that namespace.
+type ModelCacheRef struct {
+	// Name is the LocalModelCache or LocalModelNamespaceCache name.
+	Name string `json:"name"`
+
+	// Namespace selects a LocalModelNamespaceCache. It must equal the Instance
+	// namespace. Omit it to select a cluster-scoped LocalModelCache.
+	Namespace string `json:"namespace,omitempty"`
+}
+
 // LoRAAdapterSpec identifies one LoRA fine-tune served alongside the base model.
 // Each adapter is addressable by name in OpenAI "model" requests once KServe
 // configures vLLM (--lora-modules).
@@ -167,6 +179,10 @@ type VllmCustomSpec struct {
 	// Adapters may also be selected via loraDeployment + loraSlot1..3 (UI catalog).
 	LoRA *LoRASpec `json:"lora,omitempty"`
 
+	// ModelCacheRef selects an existing KServe local model cache for ModelURI.
+	// The cache remains user-owned and is never deleted with the Instance.
+	ModelCacheRef *ModelCacheRef `json:"modelCacheRef,omitempty"`
+
 	// LoraDeployment toggles LoRA serving in the UI wizard: "disabled" (default) or
 	// "enabled". When enabled, loraSlot1..3 name keys resolve against the chart
 	// loraAdapters catalog (LORA_ADAPTER_CATALOG env on the provider).
@@ -234,6 +250,10 @@ type ModelServerCustomSpec struct {
 	// StorageURI is the location of the model artifacts (s3://, gs://, hf://,
 	// pvc://, oci:// or a local path).
 	StorageURI string `json:"storageURI,omitempty"`
+
+	// ModelCacheRef selects an existing KServe local model cache for StorageURI.
+	// The cache remains user-owned and is never deleted with the Instance.
+	ModelCacheRef *ModelCacheRef `json:"modelCacheRef,omitempty"`
 
 	// RuntimeVersion pins the serving runtime version. Optional; KServe defaults
 	// based on the selected runtime when empty.
