@@ -44,8 +44,11 @@ rules:
     resources: ["clusterservingruntimes", "clusterstoragecontainers", "llminferenceserviceconfigs"]
     verbs: ["get", "list", "create", "patch", "update"]
   - apiGroups: ["apps"]
-    resources: ["deployments"]
-    verbs: ["get", "list", "watch"]
+    resources: ["deployments", "daemonsets"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"]
+    verbs: ["get", "list", "watch", "patch", "update"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -120,7 +123,19 @@ spec:
             - -ec
             - |
               # The KServe admission webhooks validate these objects.
-              for d in {{ if .Values.kserveResources.enabled }}kserve-controller-manager{{ end }} {{ if .Values.kserveLlmisvcResources.enabled }}llmisvc-controller-manager{{ end }}; do
+              {{- if .Values.kserveLocalmodelResources.enabled }}
+              # Upstream v0.21 hardcodes the certificate DNS name to the
+              # `kserve` namespace even though this chart can install anywhere.
+              kubectl -n "${NAMESPACE}" patch certificate localmodel-serving-cert \
+                --type=merge \
+                -p "{\"spec\":{\"commonName\":\"localmodel-webhook-server-service.${NAMESPACE}.svc\",\"dnsNames\":[\"localmodel-webhook-server-service.${NAMESPACE}.svc\"]}}"
+              kubectl -n "${NAMESPACE}" wait certificate/localmodel-serving-cert \
+                --for=condition=Ready --timeout=600s
+              kubectl -n "${NAMESPACE}" patch daemonset kserve-localmodelnode-agent \
+                --type=strategic \
+                -p '{"spec":{"template":{"spec":{"initContainers":[{"name":"localmodel-volume-permissions","image":"busybox:1.36","command":["sh","-c","chown -R 1000:1000 /mnt/models && chmod 0770 /mnt/models"],"securityContext":{"runAsUser":0,"runAsNonRoot":false,"allowPrivilegeEscalation":false},"volumeMounts":[{"name":"models","mountPath":"/mnt/models"}]}]}}}}'
+              {{- end }}
+              for d in {{ if .Values.kserveResources.enabled }}kserve-controller-manager{{ end }} {{ if .Values.kserveLlmisvcResources.enabled }}llmisvc-controller-manager{{ end }} {{ if .Values.kserveLocalmodelResources.enabled }}kserve-localmodel-controller-manager{{ end }}; do
                 kubectl -n "${NAMESPACE}" rollout status "deploy/${d}" --timeout=600s
               done
               # KServe's webhook defaults fields inside LLMInferenceServiceConfig

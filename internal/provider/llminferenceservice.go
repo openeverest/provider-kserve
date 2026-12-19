@@ -846,10 +846,14 @@ func buildLLMInferenceService(c *controller.Context) (*kservev1alpha2.LLMInferen
 	// No deploymentMode annotation here: the llmisvc controller has no
 	// Knative path and never reads it (grep DeploymentMode under
 	// pkg/controller/v1alpha1/llmisvc — no hits). Only InferenceService uses it.
-	return &kservev1alpha2.LLMInferenceService{
+	llmisvc := &kservev1alpha2.LLMInferenceService{
 		ObjectMeta: c.ObjectMeta(c.Name()),
 		Spec:       spec,
-	}, nil
+	}
+	if err := applyModelCacheMetadata(c, llmisvc, params.ModelCacheRef); err != nil {
+		return nil, err
+	}
+	return llmisvc, nil
 }
 
 // gpuRolloutStrategy replaces pods one at a time without surging: a surge pod
@@ -1040,6 +1044,15 @@ func ensureModelPullerServiceAccount(c *controller.Context) error {
 
 // statusLLM translates the LLMInferenceService status into a provider Status.
 func (p *Provider) statusLLM(c *controller.Context) (controller.Status, error) {
+	comp := c.Instance().Spec.Components[common.ComponentLlmEngine]
+	var params components.VllmCustomSpec
+	c.TryDecodeComponentParameters(comp, &params)
+	if status, pending, err := modelCacheStatus(c, params.ModelCacheRef); err != nil {
+		return controller.Status{}, err
+	} else if pending {
+		return status, nil
+	}
+
 	llmisvc := &kservev1alpha2.LLMInferenceService{}
 	if err := c.Get(llmisvc, c.Name()); err != nil {
 		return controller.Progressing("Waiting for LLMInferenceService"), nil

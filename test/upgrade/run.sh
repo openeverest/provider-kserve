@@ -216,6 +216,11 @@ helm upgrade --install kserve-llmisvc-crd \
   --version "$kserve_version" \
   --wait \
   --timeout 5m
+helm upgrade --install kserve-localmodel-crd \
+  oci://ghcr.io/kserve/charts/kserve-localmodel-crd \
+  --version "$kserve_version" \
+  --wait \
+  --timeout 5m
 helm upgrade --install "$release_name" \
   "oci://ghcr.io/openeverest/charts/provider-kserve" \
   --version "$baseline_version" \

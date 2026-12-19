@@ -7,6 +7,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
@@ -22,15 +24,21 @@ var _ controller.ProviderInterface = (*Provider)(nil)
 // Provider implements controller.ProviderInterface for the provider-kserve provider.
 type Provider struct {
 	controller.BaseProvider
+	client client.Client
 }
 
 // New creates a new Provider instance.
 func New() *Provider {
+	p := &Provider{}
 	watches := []controller.WatchConfig{
 		controller.WatchOwned(&kservev1alpha2.LLMInferenceService{}),
 		controller.WatchOwned(&kservev1alpha2.LLMInferenceServiceConfig{}),
 		controller.WatchOwned(unstructuredObject(inferenceServiceGVK)),
 		controller.WatchOwned(&corev1.Service{}),
+		controller.WatchExternal(unstructuredWithGVK(localModelCacheGVK),
+			handler.EnqueueRequestsFromMapFunc(p.enqueueModelCacheInstances())),
+		controller.WatchExternal(unstructuredWithGVK(localModelNamespaceCacheGVK),
+			handler.EnqueueRequestsFromMapFunc(p.enqueueModelCacheInstances())),
 	}
 	if common.AIGatewayEnabled() {
 		watches = append(watches,
@@ -40,21 +48,24 @@ func New() *Provider {
 		)
 	}
 
-	return &Provider{
-		BaseProvider: controller.BaseProvider{
-			ProviderName: common.ProviderName,
-			SchemeFuncs: []func(*runtime.Scheme) error{
-				kservev1alpha2.AddToScheme,
-			},
-			WatchConfigs: watches,
+	p.BaseProvider = controller.BaseProvider{
+		ProviderName: common.ProviderName,
+		SchemeFuncs: []func(*runtime.Scheme) error{
+			kservev1alpha2.AddToScheme,
 		},
+		WatchConfigs: watches,
 	}
+	return p
 }
 
 func unstructuredObject(gvk schema.GroupVersionKind) *unstructured.Unstructured {
 	obj := &unstructured.Unstructured{}
 	obj.SetGroupVersionKind(gvk)
 	return obj
+}
+
+func unstructuredWithGVK(gvk schema.GroupVersionKind) *unstructured.Unstructured {
+	return unstructuredObject(gvk)
 }
 
 // Sync ensures the KServe resource for the Instance exists and is up to date.

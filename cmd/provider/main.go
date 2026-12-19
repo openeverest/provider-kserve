@@ -66,6 +66,7 @@ func main() {
 		l.Error(err, "unable to create reconciler")
 		os.Exit(1)
 	}
+	p.SetClient(r.GetManager().GetClient())
 
 	if err := provider.SetupGatewayAuth(r.GetManager()); err != nil {
 		l.Error(err, "unable to set up AI Gateway auth controller")

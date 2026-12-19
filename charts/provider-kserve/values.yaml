@@ -475,6 +475,7 @@ kserveCRDs:
   charts:
     - kserve-crd
     - kserve-llmisvc-crd
+    - kserve-localmodel-crd
   # -- Resource chart from which the Gateway Inference Extension CRDs are
   # extracted. Keeping these CRDs outside a controller Helm release prevents
   # provider uninstall from deleting shared serving APIs.
@@ -519,6 +520,9 @@ kserveResources:
       # the Knative/Istio dependency. The provider also annotates every
       # InferenceService for Standard.
       deploymentMode: Standard
+    localmodel:
+      # -- Enable KServe's user-owned local model cache controller and node agents
+      enabled: true
 
 # -- KServe LLMInferenceService controller (llm topology). Reconciles the
 # `LLMInferenceService` resources the provider creates for vLLM serving.
@@ -537,6 +541,26 @@ kserveLlmisvcResources:
       createGIECRDs: false
     controller:
       deploymentMode: Standard
+
+# -- KServe local model cache controller and node agent. Required by
+# `modelCacheRef`; cache objects and retention remain externally owned.
+kserveLocalmodelResources:
+  enabled: true
+  kserve:
+    version: v0.21.0
+    # The shared ConfigMap and Issuer are owned by kserveResources.
+    createSharedResources: false
+    certManager:
+      enabled: true
+    localmodel:
+      enabled: true
+      jobNamespace: kserve-localmodel-jobs
+    localmodelnode:
+      controller:
+        # Cache agents run only on nodes admitted to the local-model pool.
+        # Add this label to workers that may host LocalModelCache copies.
+        nodeSelector:
+          kserve/localmodel: worker
 
 # -- KServe's ClusterServingRuntimes, which the InferenceService controller
 # selects from by model format (needed by the predictor topology). Vendored from
