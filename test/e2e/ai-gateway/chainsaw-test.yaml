@@ -169,9 +169,8 @@ spec:
               for attempt in $(seq 1 12); do
                 code=$(request "$llm_key" /v1/chat/completions "$llm_request" "$state_dir/response.json")
                 echo "quota attempt $attempt returned $code" >>"$debug_log"
-                if [ "$code" != 200 ] && [ "$code" != 429 ]; then
-                  cat "$state_dir/response.json" >>"$debug_log"
-                fi
+                cat "$state_dir/response.json" >>"$debug_log"
+                echo >>"$debug_log"
                 case "$code" in
                   200) ;;
                   429) quota_hit=true; break ;;
@@ -179,6 +178,8 @@ spec:
                   *) cat "$state_dir/response.json"; echo "unexpected quota response $code" >&2; exit 1 ;;
                 esac
               done
+              kubectl -n default exec deployment/ai-gateway-redis -- \
+                redis-cli --scan >>"$debug_log" || true
               test "$quota_hit" = true
 
               old_llm_key=$llm_key
