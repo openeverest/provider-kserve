@@ -26,7 +26,7 @@ spec:
             - name: REDIS_SOCKET_TYPE
               value: tcp
             - name: REDIS_URL
-              value: ai-gateway-redis.default:6379
+              value: __REDIS_IP__:6379
             - name: RUNTIME_ROOT
               value: /data
             - name: RUNTIME_SUBDIRECTORY
