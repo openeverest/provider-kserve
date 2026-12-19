@@ -392,7 +392,10 @@ set -eu
 kubectl -n {0} rollout status deployment/envoy-gateway --timeout=5m
 kubectl -n {0} rollout status deployment/ai-gateway-controller --timeout=5m
 kubectl apply -f {1}/resources/ai-gateway-ratelimit.yaml
-kubectl -n {0} rollout status deployment/envoy-ai-gateway-ratelimit --timeout=5m
+if ! kubectl -n {0} rollout status deployment/envoy-ai-gateway-ratelimit --timeout=5m; then
+  kubectl -n {0} logs deployment/envoy-ai-gateway-ratelimit --all-containers --tail=200
+  exit 1
+fi
 endpoint=$(kubectl -n {0} get endpoints/ai-gateway-controller \
   -o jsonpath='{{.subsets[0].addresses[0].ip}}')
 test -n "$endpoint"
