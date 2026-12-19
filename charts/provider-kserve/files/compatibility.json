@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "pre-alpha",
-  "currentProviderSeries": "0.6.x",
+  "currentProviderSeries": "0.7.x",
   "supportPolicy": {
     "summary": "No supported upgrade path exists before OpenEverest v2 GA.",
     "preGA": "Install the exact provider release documented for the selected OpenEverest release.",
@@ -9,7 +9,7 @@
     "testedVersusSupported": "Supported describes an intended compatibility contract. Tested means the repository has repeatable coverage for that combination."
   },
   "current": {
-    "providerSeries": "0.6.x",
+    "providerSeries": "0.7.x",
     "openEverest": "v2.0.0-alpha.2",
     "providerSDK": "v0.5.0",
     "kubernetes": {
@@ -111,8 +111,16 @@
   },
   "releases": [
     {
-      "provider": "0.6.x",
+      "provider": "0.7.x",
       "openEverest": "2.0.0-alpha.2",
+      "kserve": "v0.21.0",
+      "kubernetes": "1.32-1.36",
+      "status": "pre-alpha",
+      "notes": "The chart is stamped for contract 2.0.0-alpha.2: Helm refuses to install it on an OpenEverest that does not serve that contract, and the provider waits unready until one does."
+    },
+    {
+      "provider": "0.6.x",
+      "openEverest": "2.0.0-alpha.1",
       "kserve": "v0.21.0",
       "kubernetes": "1.32-1.36",
       "status": "pre-alpha",
