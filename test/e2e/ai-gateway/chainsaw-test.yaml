@@ -31,6 +31,7 @@ spec:
               cat /etc/envoy/envoy.yaml || true
           done
           kubectl -n default logs deployment/provider-kserve --all-containers --tail=200 || true
+          kubectl -n "$NAMESPACE" get backendtrafficpolicy -o yaml
   steps:
     - name: ready-quota
       try:
@@ -167,6 +168,10 @@ spec:
               quota_hit=false
               for attempt in $(seq 1 12); do
                 code=$(request "$llm_key" /v1/chat/completions "$llm_request" "$state_dir/response.json")
+                echo "quota attempt $attempt returned $code" >>"$debug_log"
+                if [ "$code" != 200 ] && [ "$code" != 429 ]; then
+                  cat "$state_dir/response.json" >>"$debug_log"
+                fi
                 case "$code" in
                   200) ;;
                   429) quota_hit=true; break ;;
