@@ -424,8 +424,25 @@ ui:
             # cel-js throws on missing keys with "== null"; use has() instead.
             - celExpr: '!has(spec.topology.parameters.tokenLimitPerHour) || spec.topology.parameters.externalAccess == "EnvoyAIGateway"'
               message: Tokens per User per Hour requires External access = Envoy AI Gateway
+        networkPolicyMode:
+          uiType: select
+          path: spec.topology.parameters.networkPolicy.mode
+          fieldParams:
+            label: Network exposure
+            defaultValue: open
+            helperText: Gateway only requires the Envoy AI Gateway and blocks direct ingress.
+            options:
+            - label: Open (backward compatible)
+              value: open
+            - label: Gateway only
+              value: gatewayOnly
+          validation:
+            celExpressions:
+            - celExpr: '!has(spec.topology.parameters.networkPolicy) || spec.topology.parameters.networkPolicy.mode != "gatewayOnly" || spec.topology.parameters.externalAccess == "EnvoyAIGateway"'
+              message: Gateway only requires External access = Envoy AI Gateway
       componentsOrder:
       - externalAccess
+      - networkPolicyMode
       - tokenLimitPerHour
     scheduling:
       label: Scheduling

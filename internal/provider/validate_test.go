@@ -200,6 +200,12 @@ func TestValidate(t *testing.T) {
 			want:    []string{"spec.topology.parameters.externalAccess"},
 		},
 		{
+			name:    "llm gateway-only without gateway",
+			fixture: llmFixture,
+			mutate:  withTopologyParameters(`{"networkPolicy":{"mode":"gatewayOnly"}}`),
+			want:    []string{"spec.topology.parameters.networkPolicy.mode"},
+		},
+		{
 			name:    "token limit without the AI Gateway",
 			fixture: llmFixture,
 			mutate:  withTopologyParameters(`{"tokenLimitPerHour":1000}`),
@@ -340,6 +346,12 @@ func TestValidate(t *testing.T) {
 			fixture: predictorFixture,
 			mutate:  withTopologyParameters(`{"externalAccess":"Ingress"}`),
 			want:    []string{"spec.topology.parameters.externalAccess"},
+		},
+		{
+			name:    "predictor gateway-only without gateway",
+			fixture: predictorFixture,
+			mutate:  withTopologyParameters(`{"networkPolicy":{"mode":"gatewayOnly"}}`),
+			want:    []string{"spec.topology.parameters.networkPolicy.mode"},
 		},
 		{
 			name:    "backend key without the AI Gateway",

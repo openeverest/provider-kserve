@@ -371,6 +371,34 @@ above the desired decode/prefill worker pod count. The same primitive is availab
 on `predictor`; leaving it unset preserves existing clusters that manage disruption
 budgets externally.
 
+### Network exposure
+
+`spec.topology.parameters.networkPolicy.mode` defaults to `open` and does not
+render a NetworkPolicy. `gatewayOnly` is a strict ingress primitive and requires
+`externalAccess: EnvoyAIGateway`; provider model pods can still communicate with
+each other, and only the configured Gateway namespace can reach the serving port.
+Direct traffic from an unrelated pod in the Instance namespace is denied.
+
+Add approved monitoring, controller, or client sources through
+`networkPolicy.allowedPeers` as namespace/pod label selectors, for example:
+
+```yaml
+networkPolicy:
+  mode: gatewayOnly
+  allowedPeers:
+    - namespaceSelector:
+        matchLabels:
+          monitoring: "true"
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+```
+
+Switching to `open` deletes the provider-owned policy. Gateway-only requires a
+CNI that enforces NetworkPolicy; the Kubernetes API can accept these objects even
+when the cluster's CNI ignores them. LoadBalancer/NodePort exposure is rejected
+in this mode because it bypasses the Gateway trust boundary.
+
 ### Local model caches
 
 `modelCacheRef` selects an existing KServe cache without transferring ownership to the

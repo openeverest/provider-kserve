@@ -118,6 +118,8 @@ func validateLLM(in *corev1alpha1.Instance) field.ErrorList {
 	decodeParameters(in.GetTopologyParameters(), &topo)
 	errs = append(errs, validateDisruptionBudget(params.DisruptionBudget,
 		desiredLLMPodsForSpec(comp, params, topo), paramsPath.Child("disruptionBudget"))...)
+	errs = append(errs, validateNetworkPolicy(topo.NetworkPolicy, topo.UsesAIGateway(),
+		topologyParametersPath.Child("networkPolicy"))...)
 	accessPath := topologyParametersPath.Child("externalAccess")
 	switch topo.ExternalAccess {
 	case "", llm.ExternalAccessClusterIP, llm.ExternalAccessLoadBalancer, llm.ExternalAccessNodePort, llm.ExternalAccessEnvoyAIGateway:
@@ -944,6 +946,10 @@ func (p *Provider) syncLLM(c *controller.Context) error {
 
 	var topo llm.LlmTopologyParameters
 	c.TryDecodeTopologyParameters(&topo)
+	if err := reconcileNetworkPolicy(c, common.ComponentLlmEngine, topo.NetworkPolicy,
+		topo.UsesAIGateway(), vllmServingPort); err != nil {
+		return err
+	}
 
 	if err := deleteLegacyPodMonitor(c); err != nil {
 		return err

@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/openeverest/provider-kserve/definition/components"
 )
 
 // External access modes for the llm topology UI / parameters.
@@ -31,6 +33,9 @@ type LlmTopologyParameters struct {
 	// ClusterIP, LoadBalancer, NodePort, or EnvoyAIGateway. When set it takes
 	// precedence over EnableAIGateway and llmEngine.service.serviceType.
 	ExternalAccess string `json:"externalAccess,omitempty"`
+
+	// NetworkPolicy controls direct ingress to the model workload pods.
+	NetworkPolicy *components.NetworkPolicySpec `json:"networkPolicy,omitempty"`
 
 	// EnableGatewayRouting provisions a managed Gateway API route plus an
 	// Inference Gateway scheduler (Endpoint Picker) for prefix-cache aware
@@ -149,6 +154,11 @@ func (t *LlmTopologyParameters) UnmarshalJSON(data []byte) error {
 	if v, ok := raw["externalAccess"]; ok && string(v) != "null" {
 		if err := json.Unmarshal(v, &t.ExternalAccess); err != nil {
 			return fmt.Errorf("externalAccess: %w", err)
+		}
+		if v, ok := raw["networkPolicy"]; ok && string(v) != "null" {
+			if err := json.Unmarshal(v, &t.NetworkPolicy); err != nil {
+				return fmt.Errorf("networkPolicy: %w", err)
+			}
 		}
 	}
 	if v, ok := raw["tokenLimitPerHour"]; ok && string(v) != "null" {

@@ -12,6 +12,8 @@ import (
 	"strconv"
 
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/openeverest/provider-kserve/definition/components"
 )
 
 // External access modes for the predictor topology.
@@ -32,6 +34,9 @@ type PredictorTopologyParameters struct {
 	// that serve the OpenAI or TypeSafe API, through the provider's shared
 	// Gateway). When set it takes precedence over predictor.service.serviceType.
 	ExternalAccess string `json:"externalAccess,omitempty"`
+
+	// NetworkPolicy controls direct ingress to the predictor workload pods.
+	NetworkPolicy *components.NetworkPolicySpec `json:"networkPolicy,omitempty"`
 
 	// TokenLimitPerHour is the per-API-key token quota for this model through
 	// the Envoy AI Gateway. Used only with a Redis-compatible rate-limit
