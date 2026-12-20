@@ -53,20 +53,26 @@ func (p *Provider) ValidateReferences(c *controller.Context) (field.ErrorList, e
 }
 
 func llmReferences(c *controller.Context) (field.ErrorList, error) {
+	var params components.VllmCustomSpec
+	c.TryDecodeComponentParameters(c.Instance().Spec.Components[common.ComponentLlmEngine], &params)
+	paramsPath := llmEnginePath.Child("parameters")
+	errs, err := validateModelCache(c, paramsPath.Child("modelCacheRef"), params.ModelCacheRef, params.ModelURI)
+	if err != nil {
+		return nil, err
+	}
+
 	var topo llm.LlmTopologyParameters
 	c.TryDecodeTopologyParameters(&topo)
 	if !topo.UsesAIGateway() {
-		return nil, nil
+		return errs, nil
 	}
-	var params components.VllmCustomSpec
-	c.TryDecodeComponentParameters(c.Instance().Spec.Components[common.ComponentLlmEngine], &params)
 	model := servedModelName(c.Name(), params.ModelName)
 	route, err := aiGatewayRouteServing(c, model)
 	if err != nil || route == "" {
-		return nil, err
+		return errs, err
 	}
-	return field.ErrorList{field.Invalid(llmEnginePath.Child("parameters", "modelName"), model,
-		"is already served through the Envoy AI Gateway by "+route+"; set a different modelName")}, nil
+	return append(errs, field.Invalid(llmEnginePath.Child("parameters", "modelName"), model,
+		"is already served through the Envoy AI Gateway by "+route+"; set a different modelName")), nil
 }
 
 func predictorReferences(c *controller.Context) (field.ErrorList, error) {
@@ -79,6 +85,11 @@ func predictorReferences(c *controller.Context) (field.ErrorList, error) {
 	paramsPath := predictorPath.Child("parameters")
 
 	var errs field.ErrorList
+	cacheErrs, err := validateModelCache(c, paramsPath.Child("modelCacheRef"), params.ModelCacheRef, params.StorageURI)
+	if err != nil {
+		return nil, err
+	}
+	errs = append(errs, cacheErrs...)
 	if params.StorageContainer != "" {
 		storageErrs, err := validateStorageContainer(c, paramsPath.Child("storageContainer"), params.StorageContainer, params.StorageURI)
 		if err != nil {

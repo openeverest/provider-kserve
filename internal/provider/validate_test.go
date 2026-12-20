@@ -114,6 +114,12 @@ func TestValidate(t *testing.T) {
 			want:    []string{"spec.components[llmEngine].parameters.imagePullSecret"},
 		},
 		{
+			name:    "predictor cache reference without storage URI",
+			fixture: predictorFixture,
+			mutate:  predictorParams(`{"image":"ghcr.io/example/server:1","modelFormat":"","storageURI":"","modelCacheRef":{"name":"model-cache"}}`),
+			want:    []string{"spec.components[predictor].parameters.modelCacheRef"},
+		},
+		{
 			name:    "negative llm replicas",
 			fixture: llmFixture,
 			mutate:  component(common.ComponentLlmEngine, func(c *corev1alpha1.ComponentSpec) { c.Replicas = new(int32(-1)) }),

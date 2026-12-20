@@ -188,6 +188,9 @@ func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
 	if err != nil {
 		return append(errs, field.Invalid(paramsPath.Child("model"), params.Model, "is not in the provider's model catalog"))
 	}
+	if params.ModelCacheRef != nil && params.StorageURI == "" {
+		errs = append(errs, field.Forbidden(paramsPath.Child("modelCacheRef"), "requires storageURI"))
+	}
 	if params.UsesCustomContainer() {
 		errs = append(errs, validateCustomContainer(params, paramsPath)...)
 	} else {

@@ -214,6 +214,22 @@ spec:
                 not scale to zero.
               format: int32
               type: integer
+            modelCacheRef:
+              description: |-
+                ModelCacheRef selects an existing KServe local model cache for ModelURI.
+                The cache remains user-owned and is never deleted with the Instance.
+              properties:
+                name:
+                  description: Name is the LocalModelCache or LocalModelNamespaceCache name.
+                  type: string
+                namespace:
+                  description: |-
+                    Namespace selects a LocalModelNamespaceCache. It must equal the Instance
+                    namespace. Omit it to select a cluster-scoped LocalModelCache.
+                  type: string
+              required:
+                - name
+              type: object
             modelName:
               description: |-
                 ModelName is the name advertised in the "model" field of inference requests.
@@ -746,6 +762,22 @@ spec:
                 picker). It supplies modelFormat, storageURI and task unless modelFormat
                 or storageURI is set, in which case the catalog entry is ignored.
               type: string
+            modelCacheRef:
+              description: |-
+                ModelCacheRef selects an existing KServe local model cache for StorageURI.
+                The cache remains user-owned and is never deleted with the Instance.
+              properties:
+                name:
+                  description: Name is the LocalModelCache or LocalModelNamespaceCache name.
+                  type: string
+                namespace:
+                  description: |-
+                    Namespace selects a LocalModelNamespaceCache. It must equal the Instance
+                    namespace. Omit it to select a cluster-scoped LocalModelCache.
+                  type: string
+              required:
+                - name
+              type: object
             modelFormat:
               description: |-
                 ModelFormat is the model framework, e.g. "sklearn", "pytorch",
@@ -1273,6 +1305,30 @@ spec:
                 regex:
                   message: Must be a valid Secret name (lowercase letters, digits, '-' and '.')
                   pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+            modelCacheRef:
+              components:
+                name:
+                  fieldParams:
+                    helperText: A cache whose source model URI matches the selected model.
+                    label: Cache name
+                  path: spec.components.llmEngine.parameters.modelCacheRef.name
+                  uiType: text
+                  validation:
+                    required: true
+                namespace:
+                  fieldParams:
+                    helperText: Set to this Instance's namespace to reference a LocalModelNamespaceCache; omit for LocalModelCache.
+                    label: Cache namespace
+                    placeholder: Leave empty for a cluster-scoped cache
+                  path: spec.components.llmEngine.parameters.modelCacheRef.namespace
+                  uiType: text
+              componentsOrder:
+                - name
+                - namespace
+              description: Use an existing KServe LocalModelCache (cluster-scoped) or LocalModelNamespaceCache. The cache must remain owned independently of this Instance.
+              groupType: toggleable
+              label: Local model cache
+              uiType: group
             modelName:
               fieldParams:
                 label: Served Model Name
@@ -1304,6 +1360,7 @@ spec:
                 required: true
           componentsOrder:
             - modelURI
+            - modelCacheRef
             - imagePullSecret
             - modelName
             - version
@@ -2275,6 +2332,29 @@ spec:
               uiType: select
               validation:
                 required: true
+            modelCacheRef:
+              components:
+                name:
+                  fieldParams:
+                    label: Cache name
+                  path: spec.components.predictor.parameters.modelCacheRef.name
+                  uiType: text
+                  validation:
+                    required: true
+                namespace:
+                  fieldParams:
+                    helperText: Set to this Instance's namespace for a namespaced cache.
+                    label: Cache namespace
+                    placeholder: Leave empty for a cluster-scoped cache
+                  path: spec.components.predictor.parameters.modelCacheRef.namespace
+                  uiType: text
+              componentsOrder:
+                - name
+                - namespace
+              description: Use an existing KServe cache for the selected storage URI.
+              groupType: toggleable
+              label: Local model cache
+              uiType: group
             version:
               fieldParams:
                 label: KServe Version
@@ -2289,6 +2369,7 @@ spec:
                 required: true
           componentsOrder:
             - model
+            - modelCacheRef
             - customModel
             - customContainer
             - version

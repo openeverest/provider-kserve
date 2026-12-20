@@ -32,6 +32,14 @@ func TestValidateLLMModelSource(t *testing.T) {
 			params: components.VllmCustomSpec{ModelURI: "gs://bucket/model", DisableStorageInitializer: ptr.To(true)},
 		},
 		{
+			name: "cache ref requires storage initializer",
+			params: components.VllmCustomSpec{
+				ModelURI: "hf://org/model", DisableStorageInitializer: ptr.To(true),
+				ModelCacheRef: &components.ModelCacheRef{Name: "model"},
+			},
+			wantErr: "cached models are mounted as storage initializer PVCs",
+		},
+		{
 			name:    "oci with disabled storage initializer",
 			params:  components.VllmCustomSpec{ModelURI: "oci://quay.io/org/model:v1", DisableStorageInitializer: ptr.To(true)},
 			wantErr: "must be false for oci:// models",
