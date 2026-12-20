@@ -61,14 +61,19 @@ func llmReferences(c *controller.Context) (field.ErrorList, error) {
 	if err != nil {
 		return nil, err
 	}
+	var topo llm.LlmTopologyParameters
+	c.TryDecodeTopologyParameters(&topo)
+	scalingErrs, err := validateAutoscalingDependencies(c, params, topo)
+	if err != nil {
+		return nil, err
+	}
 	errs, err := validateModelCache(c, paramsPath.Child("modelCacheRef"), params.ModelCacheRef, params.ModelURI)
 	if err != nil {
 		return nil, err
 	}
 	errs = append(errs, credentialErrs...)
+	errs = append(errs, scalingErrs...)
 
-	var topo llm.LlmTopologyParameters
-	c.TryDecodeTopologyParameters(&topo)
 	if !topo.UsesAIGateway() {
 		return errs, nil
 	}
