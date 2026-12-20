@@ -257,6 +257,8 @@ func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
 		}
 	}
 	errs = append(errs, validatePredictorMetadata(in, params, paramsPath)...)
+	errs = append(errs, validateDisruptionBudget(params.DisruptionBudget,
+		desiredPredictorPodsForSpec(comp, params), paramsPath.Child("disruptionBudget"))...)
 	if params.Config != "" {
 		if _, err := mergePredictorConfig(params.Config, map[string]any{}); err != nil {
 			errs = append(errs, field.Invalid(paramsPath.Child("config"), field.OmitValueType{}, err.Error()))
@@ -726,6 +728,9 @@ func (p *Provider) syncPredictor(c *controller.Context) error {
 		return err
 	}
 	if err := common.Apply(c.Context(), c.Client(), c.Instance(), isvc); err != nil {
+		return err
+	}
+	if err := reconcileDisruptionBudget(c, common.ComponentPredictor, params.DisruptionBudget); err != nil {
 		return err
 	}
 	var topo predictor.PredictorTopologyParameters

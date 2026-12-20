@@ -334,6 +334,7 @@ Source of truth: [definition/versions.yaml](definition/versions.yaml).
 | `modelCacheRef` | object | Existing `LocalModelCache` reference; set `name` for a cluster-scoped cache or `name` + the Instance `namespace` for a `LocalModelNamespaceCache`. The cache source URI must match `modelURI`. |
 | `imagePullSecret` | string | Secret in the Instance namespace for pulling from a private registry, typically an [OCI model image](#oci-model-images). Set on head, worker and prefill pods. |
 | `credentials` | object | Existing `secretName` and/or `serviceAccountName` in the Instance namespace for model downloads and workload identity. Secret shape is validated from `modelURI`. |
+| `disruptionBudget` | object | Optional PDB primitive. `minAvailable` defaults to 1 and is validated against the serving group's desired pod count. |
 | `minReplicas` | int32 | Decode WVA autoscaling floor (≥ 1). Setting `minReplicas` or `maxReplicas` enables `LLMInferenceService.spec.scaling` and ignores `llmEngine.replicas`. |
 | `maxReplicas` | int32 | Decode WVA autoscaling ceiling. Required when decode autoscaling is enabled. |
 | `scalingActuator` | string | WVA actuator: `keda` (default) or `hpa`. KEDA queries Prometheus directly; HPA needs a Prometheus Adapter. |
@@ -354,6 +355,21 @@ workers and optional prefill workers.
 `spec.components.llmEngine.schedulingPolicy` (scheduler name, node selector, affinity,
 tolerations, topology spread constraints) is applied to every model pod: decode, prefill and
 their workers.
+
+### Rollout and disruption behavior
+
+CPU LLM workloads use the Kubernetes Deployment default (one surge pod and zero
+unavailable pods for a one-replica set). GPU workloads keep `maxSurge=0` because another warm-up pod may
+need a GPU still held by the old pod, and use `maxUnavailable=1`. For a
+one-replica GPU model, a rollout therefore has an unavoidable unavailability
+window; `llmEngine` does not claim Ready until one pod is ready again. Use two
+replicas when zero downtime is required.
+
+Set `disruptionBudget.minAvailable` to create a provider-owned
+`PodDisruptionBudget` with the same Instance selector. The provider rejects a floor
+above the desired decode/prefill worker pod count. The same primitive is available
+on `predictor`; leaving it unset preserves existing clusters that manage disruption
+budgets externally.
 
 ### Local model caches
 
@@ -473,6 +489,7 @@ Instance pods.
 | `gpuCount` | int32 | GPUs (`nvidia.com/gpu`) per predictor pod. Unset takes the catalog entry's value; `0` runs on CPU. GPU predictors tolerate the `nvidia.com/gpu` `NoSchedule` taint and roll out without a surge pod. |
 | `serviceAccountName` | string | ServiceAccount the predictor pods run as (e.g. one bound to cloud IAM). Empty uses the namespace default. |
 | `credentials` | object | Existing `secretName` and/or `serviceAccountName` for model downloads or registry pulls. Conflicting legacy `serviceAccountName` / `imagePullSecret` values are rejected. |
+| `disruptionBudget` | object | Optional PDB primitive with `minAvailable`; set it to protect predictor pods during voluntary eviction. |
 | `labels` | map | Added to the InferenceService; KServe copies them to the pods. Provider-managed keys are rejected. |
 | `annotations` | map | Added to the InferenceService; KServe copies them to the pods. `serving.kserve.io/deploymentMode` is rejected. |
 | `securityContext` | PodSecurityContext | Pod-level security context. |

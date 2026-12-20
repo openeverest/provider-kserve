@@ -36,6 +36,12 @@ type ModelCredentialsRef struct {
 	ServiceAccountName string `json:"serviceAccountName,omitempty"`
 }
 
+// DisruptionBudgetSpec sets the voluntary-disruption floor for one component.
+type DisruptionBudgetSpec struct {
+	// MinAvailable prevents voluntary disruptions from evicting all model pods.
+	MinAvailable int32 `json:"minAvailable,omitempty"`
+}
+
 // LoRAAdapterSpec identifies one LoRA fine-tune served alongside the base model.
 // Each adapter is addressable by name in OpenAI "model" requests once KServe
 // configures vLLM (--lora-modules).
@@ -192,6 +198,9 @@ type VllmCustomSpec struct {
 	// It overrides the chart-global Hugging Face token when present.
 	Credentials *ModelCredentialsRef `json:"credentials,omitempty"`
 
+	// DisruptionBudget protects running model pods from voluntary evictions.
+	DisruptionBudget *DisruptionBudgetSpec `json:"disruptionBudget,omitempty"`
+
 	// LoRA attaches one or more LoRA adapters to the base model. Rendered to
 	// LLMInferenceService.spec.model.lora; KServe handles download and vLLM flags.
 	// Adapters may also be selected via loraDeployment + loraSlot1..3 (UI catalog).
@@ -327,6 +336,9 @@ type ModelServerCustomSpec struct {
 	// Its serviceAccountName wins over the legacy serviceAccountName field only
 	// when both resolve to the same name.
 	Credentials *ModelCredentialsRef `json:"credentials,omitempty"`
+
+	// DisruptionBudget protects running predictor pods from voluntary evictions.
+	DisruptionBudget *DisruptionBudgetSpec `json:"disruptionBudget,omitempty"`
 
 	// Labels are added to the InferenceService; KServe copies them to the
 	// predictor pods. Keys the provider manages are rejected.
