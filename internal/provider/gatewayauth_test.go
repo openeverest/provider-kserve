@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -86,6 +87,62 @@ func TestResolveGatewayKeys(t *testing.T) {
 	for _, expected := range []string{"invalid key id", "empty api_key", "served by several routes", "in another namespace", "used by several secrets", "used by another key secret"} {
 		if !strings.Contains(strings.Join(warnings, "\n"), expected) {
 			t.Fatalf("warnings %v do not mention %q", warnings, expected)
+		}
+	}
+}
+
+func TestResolveGatewayKeysLifecycle(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 20, 16, 0, 0, 0, time.UTC)
+	route := *aiGatewayRouteObject("team-a", "chat-ai-gateway", "gw", "gw-ns", "chat")
+	legacy := keySecret("team-a", "legacy", "k_legacy", "key-legacy", "team-a/chat")
+	active := keySecret("team-a", "active", "k_active", "key-active", "team-a/chat")
+	active.Annotations[aiGatewayKeyStateAnnotation] = aiGatewayKeyStateActive
+	active.Annotations[aiGatewayKeyExpiresAtAnnotation] = now.Add(10 * time.Minute).Format(time.RFC3339)
+	revoked := keySecret("team-a", "revoked", "k_revoked", "sensitive-revoked", "team-a/chat")
+	revoked.Annotations[aiGatewayKeyStateAnnotation] = aiGatewayKeyStateRevoked
+	expired := keySecret("team-a", "expired", "k_expired", "sensitive-expired", "team-a/chat")
+	expired.Annotations[aiGatewayKeyExpiresAtAnnotation] = now.Format(time.RFC3339)
+	invalidState := keySecret("team-a", "invalid-state", "k_invalidstate", "sensitive-state", "team-a/chat")
+	invalidState.Annotations[aiGatewayKeyStateAnnotation] = "pending"
+	invalidExpiry := keySecret("team-a", "invalid-expiry", "k_invalidexpiry", "sensitive-expiry", "team-a/chat")
+	invalidExpiry.Annotations[aiGatewayKeyExpiresAtAnnotation] = "tomorrow"
+
+	keys, warnings, nextExpiry := resolveGatewayKeysAt(
+		[]corev1.Secret{legacy, active, revoked, expired, invalidState, invalidExpiry},
+		[]unstructured.Unstructured{route},
+		"gw",
+		"gw-ns",
+		now,
+	)
+
+	got := map[string]string{}
+	for _, key := range keys {
+		got[key.id] = key.value
+	}
+	want := map[string]string{"k_legacy": "key-legacy", "k_active": "key-active"}
+	if len(got) != len(want) {
+		t.Fatalf("keys = %v, want %v", got, want)
+	}
+	for id, value := range want {
+		if got[id] != value {
+			t.Fatalf("key %s = %q, want %q", id, got[id], value)
+		}
+	}
+	if !nextExpiry.Equal(now.Add(10 * time.Minute)) {
+		t.Fatalf("next expiry = %s, want %s", nextExpiry, now.Add(10*time.Minute))
+	}
+
+	allWarnings := strings.Join(warnings, "\n")
+	for _, expected := range []string{"revoked", "expired", "invalid key state", "invalid expiry"} {
+		if !strings.Contains(allWarnings, expected) {
+			t.Fatalf("warnings %v do not mention %q", warnings, expected)
+		}
+	}
+	for _, secret := range []string{"sensitive-revoked", "sensitive-expired", "sensitive-state", "sensitive-expiry"} {
+		if strings.Contains(allWarnings, secret) {
+			t.Fatalf("warnings exposed key material %q: %s", secret, allWarnings)
 		}
 	}
 }
@@ -185,6 +242,25 @@ func TestGatewayAuthReconcile(t *testing.T) {
 	if rules, _, _ := unstructured.NestedSlice(policy.Object, "spec", "authorization", "rules"); len(rules) != 1 {
 		t.Fatalf("rules = %v, want one", rules)
 	}
+
+	t.Run("schedules the next expiry", func(t *testing.T) {
+		updated := &corev1.Secret{}
+		if err := cl.Get(context.Background(), client.ObjectKeyFromObject(&chatKey), updated); err != nil {
+			t.Fatal(err)
+		}
+		updated.Annotations[aiGatewayKeyExpiresAtAnnotation] = time.Now().Add(time.Hour).Format(time.RFC3339)
+		if err := cl.Update(context.Background(), updated); err != nil {
+			t.Fatal(err)
+		}
+		result, err := r.Reconcile(context.Background(), reconcile.Request{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.RequeueAfter <= 0 || result.RequeueAfter > time.Hour {
+			t.Fatalf("requeue after = %s, want a duration no later than the key expiry", result.RequeueAfter)
+		}
+		chatKey = *updated
+	})
 
 	t.Run("keeps the placeholder and drops deleted keys", func(t *testing.T) {
 		if err := cl.Delete(context.Background(), &chatKey); err != nil {

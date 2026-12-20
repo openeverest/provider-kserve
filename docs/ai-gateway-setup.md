@@ -322,6 +322,10 @@ Anthropic-style clients can send the key in `x-api-key` instead.
   A new key is generated within seconds, connection details update, and the
   old key stops working. Consumer keys are rotated or revoked by their owning
   writer; deleting one must not affect the model or another consumer.
+- **Expire or retain a revoked key:** set
+  `openeverest.io/ai-gateway-key-expires-at` to an RFC 3339 timestamp, or set
+  `openeverest.io/ai-gateway-key-state: revoked`. The provider removes it from
+  gateway credentials and schedules a reconcile at the next expiry.
 - **Remove a model:** deleting the Instance deletes its key. Switching
   `externalAccess` away from `EnvoyAIGateway` keeps the key but it stops
   working until the Instance is exposed through the Gateway again.
