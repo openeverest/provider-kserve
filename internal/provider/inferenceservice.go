@@ -25,6 +25,7 @@ import (
 	duckv1 "knative.dev/pkg/apis/duck/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/kserve/kserve/pkg/constants"
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	"github.com/openeverest/openeverest/v2/contract"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
@@ -188,8 +189,13 @@ func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
 	if err != nil {
 		return append(errs, field.Invalid(paramsPath.Child("model"), params.Model, "is not in the provider's model catalog"))
 	}
-	if params.ModelCacheRef != nil && params.StorageURI == "" {
-		errs = append(errs, field.Forbidden(paramsPath.Child("modelCacheRef"), "requires storageURI"))
+	if params.ModelCacheRef != nil {
+		switch {
+		case params.StorageURI == "":
+			errs = append(errs, field.Forbidden(paramsPath.Child("modelCacheRef"), "requires storageURI"))
+		case params.UsesCustomContainer():
+			errs = append(errs, field.Forbidden(paramsPath.Child("modelCacheRef"), "requires a KServe model runtime; custom containers manage their own model files"))
+		}
 	}
 	if params.UsesCustomContainer() {
 		errs = append(errs, validateCustomContainer(params, paramsPath)...)
@@ -275,6 +281,10 @@ func validatePredictorMetadata(in *corev1alpha1.Instance, params components.Mode
 	}
 	for _, k := range slices.Sorted(maps.Keys(params.Annotations)) {
 		keyPath := path.Child("annotations").Key(k)
+		if k == constants.DisableLocalModelKey && params.ModelCacheRef != nil {
+			errs = append(errs, field.Forbidden(keyPath, "cannot disable the local model cache while modelCacheRef is set"))
+			continue
+		}
 		if k == common.DeploymentModeAnnotation {
 			errs = append(errs, field.Forbidden(keyPath, "is managed by the provider"))
 			continue
@@ -506,6 +516,9 @@ func buildInferenceService(c *controller.Context) (*unstructured.Unstructured, e
 	isvc.SetLabels(meta.Labels)
 	isvc.SetAnnotations(meta.Annotations)
 	isvc.Object["spec"] = spec
+	if err := applyModelCacheMetadata(c, isvc, params.ModelCacheRef); err != nil {
+		return nil, err
+	}
 	return isvc, nil
 }
 
@@ -828,6 +841,15 @@ func predictorAIBackendRef(backendName, instanceName string, params components.M
 
 // statusPredictor translates the InferenceService status into a provider Status.
 func (p *Provider) statusPredictor(c *controller.Context) (controller.Status, error) {
+	comp := c.Instance().Spec.Components[common.ComponentPredictor]
+	var params components.ModelServerCustomSpec
+	c.TryDecodeComponentParameters(comp, &params)
+	if status, pending, err := modelCacheStatus(c, params.ModelCacheRef); err != nil {
+		return controller.Status{}, err
+	} else if pending {
+		return status, nil
+	}
+
 	isvc := unstructuredObject(inferenceServiceGVK)
 	if err := c.Get(isvc, c.Name()); err != nil {
 		return controller.Progressing("Waiting for InferenceService"), nil

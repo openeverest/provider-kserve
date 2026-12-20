@@ -165,7 +165,7 @@ docker-push: ## Push docker image.
 # KServe CRD charts, for clusters that set kserveCRDs.install=false and manage
 # the CRDs as their own Helm releases. Version follows the KServe controller
 # charts pinned in Chart.yaml.
-KSERVE_CRD_CHARTS ?= kserve-crd kserve-llmisvc-crd
+KSERVE_CRD_CHARTS ?= kserve-crd kserve-llmisvc-crd kserve-localmodel-crd
 
 .PHONY: helm-deps
 helm-deps: ## Download/update Helm chart dependencies.
@@ -190,7 +190,7 @@ helm-deps: ## Download/update Helm chart dependencies.
 helm-deps-required: ## Download only the KServe subcharts enabled by the default test chart.
 	@mkdir -p $(CHART_DIR)/charts; \
 	version=$$(jq -r '.current.kserve.chart' compatibility.json); \
-	for chart in kserve-resources kserve-llmisvc-resources; do \
+	for chart in kserve-resources kserve-llmisvc-resources kserve-localmodel-resources; do \
 		helm pull "oci://ghcr.io/kserve/charts/$$chart" --version "$$version" \
 			--destination $(CHART_DIR)/charts; \
 	done; \

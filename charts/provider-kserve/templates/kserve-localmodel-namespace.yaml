@@ -1,0 +1,8 @@
+{{- if .Values.kserveLocalmodelResources.enabled }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.kserveLocalmodelResources.kserve.localmodel.jobNamespace | default "kserve-localmodel-jobs" }}
+  labels:
+    {{- include "provider-kserve.labels" . | nindent 4 }}
+{{- end }}

@@ -52,6 +52,14 @@ dependencies:
     version: "v0.21.0"
     repository: "oci://ghcr.io/kserve/charts"
     condition: kserveLlmisvcResources.enabled
+  # KServe local model cache controller, node agent, and validation webhook.
+  # The shared config above enables cache selection; this optional subchart
+  # provides the controllers that download and publish the cached models.
+  - name: kserve-localmodel-resources
+    alias: kserveLocalmodelResources
+    version: "v0.21.0"
+    repository: "oci://ghcr.io/kserve/charts"
+    condition: kserveLocalmodelResources.enabled
   # Optional Envoy data-plane controller. Agent Router (formerly Envoy AI
   # Gateway) v1.2 requires Envoy Gateway v1.9+ (Gateway API v1.6 CRDs) and the
   # xDS extension-manager integration configured in values.yaml.
