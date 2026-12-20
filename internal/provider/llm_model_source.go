@@ -52,6 +52,7 @@ func validateLLMModelSource(params components.VllmCustomSpec, path *field.Path) 
 			errs = append(errs, field.Invalid(path.Child("imagePullSecret"), params.ImagePullSecret, strings.Join(msgs, "; ")))
 		}
 	}
+	errs = append(errs, validateLLMCredentialFields(params, path)...)
 	return errs
 }
 
@@ -84,6 +85,27 @@ func applyImagePullSecret(spec *kservev1alpha2.LLMInferenceServiceSpec, name str
 	for _, pod := range pods {
 		if pod != nil {
 			pod.ImagePullSecrets = append(pod.ImagePullSecrets, corev1.LocalObjectReference{Name: name})
+		}
+	}
+}
+
+func applyServiceAccount(spec *kservev1alpha2.LLMInferenceServiceSpec, name string) {
+	if name == "" {
+		return
+	}
+	if spec.Template == nil {
+		spec.Template = &corev1.PodSpec{}
+	}
+	pods := []*corev1.PodSpec{spec.Template, spec.Worker}
+	if spec.Prefill != nil {
+		if spec.Prefill.Template == nil {
+			spec.Prefill.Template = &corev1.PodSpec{}
+		}
+		pods = append(pods, spec.Prefill.Template, spec.Prefill.Worker)
+	}
+	for _, pod := range pods {
+		if pod != nil {
+			pod.ServiceAccountName = name
 		}
 	}
 }

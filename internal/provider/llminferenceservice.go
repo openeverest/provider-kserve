@@ -709,12 +709,9 @@ func buildLLMInferenceService(c *controller.Context) (*kservev1alpha2.LLMInferen
 		}
 	}
 
-	// Attach the HuggingFace token ServiceAccount.
-	if common.HFTokenSecretName() != "" {
-		if spec.Template == nil {
-			spec.Template = &corev1.PodSpec{}
-		}
-		spec.Template.ServiceAccountName = modelPullerSAName(c.Name())
+	serviceAccountName := effectiveServiceAccount(params.Credentials, "")
+	if usesGlobalHFSecret(params.Credentials, "", params.ModelURI) {
+		serviceAccountName = modelPullerSAName(c.Name())
 	}
 
 	if comp.SchedulingPolicy != nil || requestsGPU(effRes) {
@@ -815,7 +812,8 @@ func buildLLMInferenceService(c *controller.Context) (*kservev1alpha2.LLMInferen
 		return nil, err
 	}
 	applyStorageInitializerResources(&spec, params, storageInitResources)
-	applyImagePullSecret(&spec, params.ImagePullSecret)
+	applyImagePullSecret(&spec, effectiveRegistrySecret(params.Credentials, params.ImagePullSecret, params.ModelURI))
+	applyServiceAccount(&spec, serviceAccountName)
 
 	if flags := engineArgs(params.Engine); len(flags) > 0 {
 		var inline *kservev1alpha2.LLMInferenceServiceSpec
@@ -850,6 +848,7 @@ func buildLLMInferenceService(c *controller.Context) (*kservev1alpha2.LLMInferen
 		ObjectMeta: c.ObjectMeta(c.Name()),
 		Spec:       spec,
 	}
+	applyStorageCredentialAnnotation(llmisvc, params.Credentials, params.ModelURI)
 	if err := applyModelCacheMetadata(c, llmisvc, params.ModelCacheRef); err != nil {
 		return nil, err
 	}
@@ -914,9 +913,12 @@ func applyStorageInitializerResources(spec *kservev1alpha2.LLMInferenceServiceSp
 
 // syncLLM creates or updates the LLMInferenceService.
 func (p *Provider) syncLLM(c *controller.Context) error {
+	comp := c.Instance().Spec.Components[common.ComponentLlmEngine]
+	var params components.VllmCustomSpec
+	c.TryDecodeComponentParameters(comp, &params)
 	// Provision the HuggingFace token ServiceAccount before the workload so
 	// KServe finds it when it reconciles the storage-initializer.
-	if common.HFTokenSecretName() != "" {
+	if usesGlobalHFSecret(params.Credentials, "", params.ModelURI) {
 		if err := ensureModelPullerServiceAccount(c); err != nil {
 			return err
 		}

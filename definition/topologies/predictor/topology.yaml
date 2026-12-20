@@ -62,6 +62,27 @@ ui:
           componentsOrder:
           - name
           - namespace
+        credentials:
+          uiType: group
+          groupType: toggleable
+          label: Model credentials
+          description: Existing download Secret and/or ServiceAccount in this Instance namespace.
+          components:
+            secretName:
+              uiType: text
+              path: spec.components.predictor.parameters.credentials.secretName
+              fieldParams:
+                label: Credential secret
+                helperText: KServe-compatible HF, S3, GCS or OCI registry credential Secret.
+            serviceAccountName:
+              uiType: text
+              path: spec.components.predictor.parameters.credentials.serviceAccountName
+              fieldParams:
+                label: Service account
+                helperText: Existing ServiceAccount for workload identity or mounted download credentials.
+          componentsOrder:
+          - secretName
+          - serviceAccountName
         customModel:
           uiType: group
           groupType: toggleable
@@ -245,6 +266,7 @@ ui:
       componentsOrder:
       - model
       - modelCacheRef
+      - credentials
       - customModel
       - customContainer
       - version

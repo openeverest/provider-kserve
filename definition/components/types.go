@@ -22,6 +22,20 @@ type ModelCacheRef struct {
 	Namespace string `json:"namespace,omitempty"`
 }
 
+// ModelCredentialsRef selects existing, namespace-local credentials for model
+// downloads or registry pulls. SecretName is optional for workload-identity
+// ServiceAccounts and ServiceAccountName is optional when a Secret is sufficient.
+type ModelCredentialsRef struct {
+	// SecretName references a KServe-compatible Hugging Face, S3, GCS or registry
+	// credential Secret in the Instance namespace.
+	SecretName string `json:"secretName,omitempty"`
+
+	// ServiceAccountName references an existing ServiceAccount in the Instance
+	// namespace. It may carry workload identity annotations, referenced Secrets
+	// or imagePullSecrets.
+	ServiceAccountName string `json:"serviceAccountName,omitempty"`
+}
+
 // LoRAAdapterSpec identifies one LoRA fine-tune served alongside the base model.
 // Each adapter is addressable by name in OpenAI "model" requests once KServe
 // configures vLLM (--lora-modules).
@@ -174,6 +188,10 @@ type VllmCustomSpec struct {
 	// set on every vLLM pod: head, workers and prefill.
 	ImagePullSecret string `json:"imagePullSecret,omitempty"`
 
+	// Credentials selects per-Instance model download or registry credentials.
+	// It overrides the chart-global Hugging Face token when present.
+	Credentials *ModelCredentialsRef `json:"credentials,omitempty"`
+
 	// LoRA attaches one or more LoRA adapters to the base model. Rendered to
 	// LLMInferenceService.spec.model.lora; KServe handles download and vLLM flags.
 	// Adapters may also be selected via loraDeployment + loraSlot1..3 (UI catalog).
@@ -304,6 +322,11 @@ type ModelServerCustomSpec struct {
 	// one bound to cloud IAM for model downloads). Empty uses the namespace
 	// default.
 	ServiceAccountName string `json:"serviceAccountName,omitempty"`
+
+	// Credentials selects per-Instance model download or registry credentials.
+	// Its serviceAccountName wins over the legacy serviceAccountName field only
+	// when both resolve to the same name.
+	Credentials *ModelCredentialsRef `json:"credentials,omitempty"`
 
 	// Labels are added to the InferenceService; KServe copies them to the
 	// predictor pods. Keys the provider manages are rejected.

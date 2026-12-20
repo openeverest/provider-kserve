@@ -114,10 +114,34 @@ func TestValidate(t *testing.T) {
 			want:    []string{"spec.components[llmEngine].parameters.imagePullSecret"},
 		},
 		{
+			name:    "invalid llm credential secret",
+			fixture: llmFixture,
+			mutate:  llmParams(`{"credentials":{"secretName":"Bad_Name"}}`),
+			want:    []string{"spec.components[llmEngine].parameters.credentials.secretName"},
+		},
+		{
+			name:    "llm registry credential conflict",
+			fixture: llmFixture,
+			mutate:  llmParams(`{"modelURI":"oci://registry.example.com/model:v1","imagePullSecret":"pull-one","credentials":{"secretName":"pull-two"}}`),
+			want:    []string{"spec.components[llmEngine].parameters.credentials.secretName"},
+		},
+		{
 			name:    "predictor cache reference without storage URI",
 			fixture: predictorFixture,
 			mutate:  predictorParams(`{"image":"ghcr.io/example/server:1","modelFormat":"","storageURI":"","modelCacheRef":{"name":"model-cache"}}`),
 			want:    []string{"spec.components[predictor].parameters.modelCacheRef"},
+		},
+		{
+			name:    "predictor credential service account conflict",
+			fixture: predictorFixture,
+			mutate:  predictorParams(`{"serviceAccountName":"legacy","credentials":{"serviceAccountName":"new"}}`),
+			want:    []string{"spec.components[predictor].parameters.credentials.serviceAccountName"},
+		},
+		{
+			name:    "custom container cannot mount storage secret",
+			fixture: predictorFixture,
+			mutate:  predictorParams(`{"image":"ghcr.io/example/server:1","modelFormat":"","storageURI":"","credentials":{"secretName":"model-creds"}}`),
+			want:    []string{"spec.components[predictor].parameters.credentials.secretName"},
 		},
 		{
 			name:    "negative llm replicas",

@@ -69,6 +69,32 @@ ui:
           componentsOrder:
           - name
           - namespace
+        credentials:
+          uiType: group
+          groupType: toggleable
+          label: Model credentials
+          description: >-
+            Reference an existing Secret for private HF, S3, or OCI model
+            artifacts, and optionally an existing ServiceAccount for workload
+            identity.
+          components:
+            secretName:
+              uiType: text
+              path: spec.components.llmEngine.parameters.credentials.secretName
+              fieldParams:
+                label: Credential secret
+                helperText: >-
+                  KServe-compatible Secret in this Instance namespace. For OCI,
+                  use a kubernetes.io/dockerconfigjson Secret.
+            serviceAccountName:
+              uiType: text
+              path: spec.components.llmEngine.parameters.credentials.serviceAccountName
+              fieldParams:
+                label: Service account
+                helperText: Existing ServiceAccount for workload identity or mounted download credentials.
+          componentsOrder:
+          - secretName
+          - serviceAccountName
         imagePullSecret:
           uiType: text
           path: spec.components.llmEngine.parameters.imagePullSecret
@@ -102,6 +128,7 @@ ui:
       componentsOrder:
       - modelURI
       - modelCacheRef
+      - credentials
       - imagePullSecret
       - modelName
       - version

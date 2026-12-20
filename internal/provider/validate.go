@@ -56,10 +56,16 @@ func llmReferences(c *controller.Context) (field.ErrorList, error) {
 	var params components.VllmCustomSpec
 	c.TryDecodeComponentParameters(c.Instance().Spec.Components[common.ComponentLlmEngine], &params)
 	paramsPath := llmEnginePath.Child("parameters")
+	credentialErrs, err := validateModelCredentials(c, paramsPath, params.Credentials,
+		params.ImagePullSecret, "", params.ModelURI)
+	if err != nil {
+		return nil, err
+	}
 	errs, err := validateModelCache(c, paramsPath.Child("modelCacheRef"), params.ModelCacheRef, params.ModelURI)
 	if err != nil {
 		return nil, err
 	}
+	errs = append(errs, credentialErrs...)
 
 	var topo llm.LlmTopologyParameters
 	c.TryDecodeTopologyParameters(&topo)
@@ -85,6 +91,12 @@ func predictorReferences(c *controller.Context) (field.ErrorList, error) {
 	paramsPath := predictorPath.Child("parameters")
 
 	var errs field.ErrorList
+	credentialErrs, err := validateModelCredentials(c, paramsPath, params.Credentials,
+		params.ImagePullSecret, params.ServiceAccountName, params.StorageURI)
+	if err != nil {
+		return nil, err
+	}
+	errs = append(errs, credentialErrs...)
 	cacheErrs, err := validateModelCache(c, paramsPath.Child("modelCacheRef"), params.ModelCacheRef, params.StorageURI)
 	if err != nil {
 		return nil, err

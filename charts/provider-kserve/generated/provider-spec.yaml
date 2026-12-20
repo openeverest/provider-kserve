@@ -48,6 +48,23 @@ spec:
                 args, env, scheduling). Only the config spec body is provided here; the
                 provider supplies metadata.
               type: string
+            credentials:
+              description: |-
+                Credentials selects per-Instance model download or registry credentials.
+                It overrides the chart-global Hugging Face token when present.
+              properties:
+                secretName:
+                  description: |-
+                    SecretName references a KServe-compatible Hugging Face, S3, GCS or registry
+                    credential Secret in the Instance namespace.
+                  type: string
+                serviceAccountName:
+                  description: |-
+                    ServiceAccountName references an existing ServiceAccount in the Instance
+                    namespace. It may carry workload identity annotations, referenced Secrets
+                    or imagePullSecrets.
+                  type: string
+              type: object
             dataParallelSize:
               description: |-
                 DataParallelSize configures vLLM data parallelism (maps to the runtime
@@ -563,6 +580,24 @@ spec:
                         PodSecurityContext, the value specified in SecurityContext takes precedence.
                       type: string
                   type: object
+              type: object
+            credentials:
+              description: |-
+                Credentials selects per-Instance model download or registry credentials.
+                Its serviceAccountName wins over the legacy serviceAccountName field only
+                when both resolve to the same name.
+              properties:
+                secretName:
+                  description: |-
+                    SecretName references a KServe-compatible Hugging Face, S3, GCS or registry
+                    credential Secret in the Instance namespace.
+                  type: string
+                serviceAccountName:
+                  description: |-
+                    ServiceAccountName references an existing ServiceAccount in the Instance
+                    namespace. It may carry workload identity annotations, referenced Secrets
+                    or imagePullSecrets.
+                  type: string
               type: object
             env:
               description: |-
@@ -1294,6 +1329,27 @@ spec:
           label: Advanced
         basicInfo:
           components:
+            credentials:
+              components:
+                secretName:
+                  fieldParams:
+                    helperText: KServe-compatible Secret in this Instance namespace. For OCI, use a kubernetes.io/dockerconfigjson Secret.
+                    label: Credential secret
+                  path: spec.components.llmEngine.parameters.credentials.secretName
+                  uiType: text
+                serviceAccountName:
+                  fieldParams:
+                    helperText: Existing ServiceAccount for workload identity or mounted download credentials.
+                    label: Service account
+                  path: spec.components.llmEngine.parameters.credentials.serviceAccountName
+                  uiType: text
+              componentsOrder:
+                - secretName
+                - serviceAccountName
+              description: Reference an existing Secret for private HF, S3, or OCI model artifacts, and optionally an existing ServiceAccount for workload identity.
+              groupType: toggleable
+              label: Model credentials
+              uiType: group
             imagePullSecret:
               fieldParams:
                 helperText: 'For an OCI image model in a private registry: a Secret in the Instance namespace.'
@@ -1361,6 +1417,7 @@ spec:
           componentsOrder:
             - modelURI
             - modelCacheRef
+            - credentials
             - imagePullSecret
             - modelName
             - version
@@ -2165,6 +2222,27 @@ spec:
           label: Advanced
         basicInfo:
           components:
+            credentials:
+              components:
+                secretName:
+                  fieldParams:
+                    helperText: KServe-compatible HF, S3, GCS or OCI registry credential Secret.
+                    label: Credential secret
+                  path: spec.components.predictor.parameters.credentials.secretName
+                  uiType: text
+                serviceAccountName:
+                  fieldParams:
+                    helperText: Existing ServiceAccount for workload identity or mounted download credentials.
+                    label: Service account
+                  path: spec.components.predictor.parameters.credentials.serviceAccountName
+                  uiType: text
+              componentsOrder:
+                - secretName
+                - serviceAccountName
+              description: Existing download Secret and/or ServiceAccount in this Instance namespace.
+              groupType: toggleable
+              label: Model credentials
+              uiType: group
             customContainer:
               components:
                 apiSchema:
@@ -2370,6 +2448,7 @@ spec:
           componentsOrder:
             - model
             - modelCacheRef
+            - credentials
             - customModel
             - customContainer
             - version
