@@ -28,6 +28,9 @@ spec:
         modelName: smollm2-135m
         modelCacheRef:
           name: test-llm-model-cache
+        credentials:
+          secretName: test-llm-model-credentials
+          serviceAccountName: test-llm-model-reader
         computeProfile: cpu
         kvCacheSpaceGi: 1
         engine:

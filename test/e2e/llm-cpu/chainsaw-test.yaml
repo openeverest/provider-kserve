@@ -27,6 +27,8 @@ spec:
               kubectl rollout status daemonset/kserve-localmodelnode-agent -n default --timeout=5m
         - apply:
             file: 00-model-cache.yaml
+        - apply:
+            file: 00-model-credentials.yaml
         - script:
             content: |
               set -eu
@@ -50,6 +52,22 @@ spec:
             file: 00-instance.yaml
         - assert:
             file: 00-assert-ready.yaml
+        - script:
+            content: |
+              set -eu
+              instance=test-llm-smollm
+              test "$(kubectl -n "$NAMESPACE" get llminferenceservice/$instance \
+                -o jsonpath='{.metadata.annotations.serving\.kserve\.io/secretName}')" \
+                = test-llm-model-credentials
+              test "$(kubectl -n "$NAMESPACE" get pod \
+                -l core.openeverest.io/instance=$instance \
+                -o jsonpath='{.items[0].spec.serviceAccountName}')" \
+                = test-llm-model-reader
+              if kubectl -n "$NAMESPACE" get instance/$instance -o json |
+                grep -q e2e-private-model-token; then
+                echo "credential value leaked into Instance status" >&2
+                exit 1
+              fi
 
     - name: shared-cache
       try:
@@ -254,6 +272,30 @@ spec:
               done
               kubectl -n "$NAMESPACE" get "instance/$instance" -o yaml
               kubectl -n "$NAMESPACE" get pod -l "core.openeverest.io/instance=$instance" -o yaml
+              exit 1
+
+    - name: invalid-credential-reference
+      try:
+        - apply:
+            file: 05-invalid-credentials-secret.yaml
+        - script:
+            content: |
+              set -eu
+              instance=test-llm-invalid-credentials
+              kubectl -n "$NAMESPACE" apply -f 05-invalid-credentials-instance.yaml
+              for attempt in $(seq 1 60); do
+                state=$(kubectl -n "$NAMESPACE" get "instance/$instance" -o json |
+                  jq -r '[.status.conditions[]? | select(.type == "ReferencesResolved")][0] // empty')
+                if [ -n "$state" ] &&
+                  [ "$(printf '%s\n' "$state" | jq -r '.reason')" = InvalidReference ] &&
+                  printf '%s\n' "$state" | jq -r '.message' | grep -q HF_TOKEN; then
+                  echo "$state"
+                  kubectl -n "$NAMESPACE" delete "instance/$instance" --wait=true --timeout=3m
+                  exit 0
+                fi
+                sleep 2
+              done
+              kubectl -n "$NAMESPACE" get "instance/$instance" -o yaml
               exit 1
 
     - name: cache-failure
