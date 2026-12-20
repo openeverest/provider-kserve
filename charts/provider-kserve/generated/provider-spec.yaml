@@ -1171,6 +1171,116 @@ spec:
                 ClusterIP, LoadBalancer, NodePort, or EnvoyAIGateway. When set it takes
                 precedence over EnableAIGateway and llmEngine.service.serviceType.
               type: string
+            networkPolicy:
+              description: NetworkPolicy controls direct ingress to the model workload pods.
+              properties:
+                allowedPeers:
+                  description: |-
+                    AllowedPeers add explicitly approved monitoring, controller, or client
+                    sources while gatewayOnly is selected.
+                  items:
+                    description: NetworkPolicyPeer selects approved ingress pods and/or namespaces.
+                    properties:
+                      namespaceSelector:
+                        description: |-
+                          A label selector is a label query over a set of resources. The result of matchLabels and
+                          matchExpressions are ANDed. An empty label selector matches all objects. A null
+                          label selector matches no objects.
+                        properties:
+                          matchExpressions:
+                            description: matchExpressions is a list of label selector requirements. The requirements are ANDed.
+                            items:
+                              description: |-
+                                A label selector requirement is a selector that contains values, a key, and an operator that
+                                relates the key and values.
+                              properties:
+                                key:
+                                  description: key is the label key that the selector applies to.
+                                  type: string
+                                operator:
+                                  description: |-
+                                    operator represents a key's relationship to a set of values.
+                                    Valid operators are In, NotIn, Exists and DoesNotExist.
+                                  type: string
+                                values:
+                                  description: |-
+                                    values is an array of string values. If the operator is In or NotIn,
+                                    the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                    the values array must be empty. This array is replaced during a strategic
+                                    merge patch.
+                                  items:
+                                    type: string
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                              required:
+                                - key
+                                - operator
+                              type: object
+                            type: array
+                            x-kubernetes-list-type: atomic
+                          matchLabels:
+                            additionalProperties:
+                              type: string
+                            description: |-
+                              matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                              map is equivalent to an element of matchExpressions, whose key field is "key", the
+                              operator is "In", and the values array contains only "value". The requirements are ANDed.
+                            type: object
+                        type: object
+                        x-kubernetes-map-type: atomic
+                      podSelector:
+                        description: |-
+                          A label selector is a label query over a set of resources. The result of matchLabels and
+                          matchExpressions are ANDed. An empty label selector matches all objects. A null
+                          label selector matches no objects.
+                        properties:
+                          matchExpressions:
+                            description: matchExpressions is a list of label selector requirements. The requirements are ANDed.
+                            items:
+                              description: |-
+                                A label selector requirement is a selector that contains values, a key, and an operator that
+                                relates the key and values.
+                              properties:
+                                key:
+                                  description: key is the label key that the selector applies to.
+                                  type: string
+                                operator:
+                                  description: |-
+                                    operator represents a key's relationship to a set of values.
+                                    Valid operators are In, NotIn, Exists and DoesNotExist.
+                                  type: string
+                                values:
+                                  description: |-
+                                    values is an array of string values. If the operator is In or NotIn,
+                                    the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                    the values array must be empty. This array is replaced during a strategic
+                                    merge patch.
+                                  items:
+                                    type: string
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                              required:
+                                - key
+                                - operator
+                              type: object
+                            type: array
+                            x-kubernetes-list-type: atomic
+                          matchLabels:
+                            additionalProperties:
+                              type: string
+                            description: |-
+                              matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                              map is equivalent to an element of matchExpressions, whose key field is "key", the
+                              operator is "In", and the values array contains only "value". The requirements are ANDed.
+                            type: object
+                        type: object
+                        x-kubernetes-map-type: atomic
+                    type: object
+                  type: array
+                mode:
+                  description: Mode is open (backward compatible) or gatewayOnly.
+                  type: string
+              type: object
             prefillMaxReplicas:
               description: |-
                 PrefillMaxReplicas is the WVA autoscaling ceiling for the prefill
@@ -1311,6 +1421,116 @@ spec:
                 that serve the OpenAI or TypeSafe API, through the provider's shared
                 Gateway). When set it takes precedence over predictor.service.serviceType.
               type: string
+            networkPolicy:
+              description: NetworkPolicy controls direct ingress to the predictor workload pods.
+              properties:
+                allowedPeers:
+                  description: |-
+                    AllowedPeers add explicitly approved monitoring, controller, or client
+                    sources while gatewayOnly is selected.
+                  items:
+                    description: NetworkPolicyPeer selects approved ingress pods and/or namespaces.
+                    properties:
+                      namespaceSelector:
+                        description: |-
+                          A label selector is a label query over a set of resources. The result of matchLabels and
+                          matchExpressions are ANDed. An empty label selector matches all objects. A null
+                          label selector matches no objects.
+                        properties:
+                          matchExpressions:
+                            description: matchExpressions is a list of label selector requirements. The requirements are ANDed.
+                            items:
+                              description: |-
+                                A label selector requirement is a selector that contains values, a key, and an operator that
+                                relates the key and values.
+                              properties:
+                                key:
+                                  description: key is the label key that the selector applies to.
+                                  type: string
+                                operator:
+                                  description: |-
+                                    operator represents a key's relationship to a set of values.
+                                    Valid operators are In, NotIn, Exists and DoesNotExist.
+                                  type: string
+                                values:
+                                  description: |-
+                                    values is an array of string values. If the operator is In or NotIn,
+                                    the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                    the values array must be empty. This array is replaced during a strategic
+                                    merge patch.
+                                  items:
+                                    type: string
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                              required:
+                                - key
+                                - operator
+                              type: object
+                            type: array
+                            x-kubernetes-list-type: atomic
+                          matchLabels:
+                            additionalProperties:
+                              type: string
+                            description: |-
+                              matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                              map is equivalent to an element of matchExpressions, whose key field is "key", the
+                              operator is "In", and the values array contains only "value". The requirements are ANDed.
+                            type: object
+                        type: object
+                        x-kubernetes-map-type: atomic
+                      podSelector:
+                        description: |-
+                          A label selector is a label query over a set of resources. The result of matchLabels and
+                          matchExpressions are ANDed. An empty label selector matches all objects. A null
+                          label selector matches no objects.
+                        properties:
+                          matchExpressions:
+                            description: matchExpressions is a list of label selector requirements. The requirements are ANDed.
+                            items:
+                              description: |-
+                                A label selector requirement is a selector that contains values, a key, and an operator that
+                                relates the key and values.
+                              properties:
+                                key:
+                                  description: key is the label key that the selector applies to.
+                                  type: string
+                                operator:
+                                  description: |-
+                                    operator represents a key's relationship to a set of values.
+                                    Valid operators are In, NotIn, Exists and DoesNotExist.
+                                  type: string
+                                values:
+                                  description: |-
+                                    values is an array of string values. If the operator is In or NotIn,
+                                    the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                    the values array must be empty. This array is replaced during a strategic
+                                    merge patch.
+                                  items:
+                                    type: string
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                              required:
+                                - key
+                                - operator
+                              type: object
+                            type: array
+                            x-kubernetes-list-type: atomic
+                          matchLabels:
+                            additionalProperties:
+                              type: string
+                            description: |-
+                              matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                              map is equivalent to an element of matchExpressions, whose key field is "key", the
+                              operator is "In", and the values array contains only "value". The requirements are ANDed.
+                            type: object
+                        type: object
+                        x-kubernetes-map-type: atomic
+                    type: object
+                  type: array
+                mode:
+                  description: Mode is open (backward compatible) or gatewayOnly.
+                  type: string
+              type: object
             tokenLimitPerHour:
               description: |-
                 TokenLimitPerHour is the per-API-key token quota for this model through
@@ -1940,6 +2160,22 @@ spec:
                     value: EnvoyAIGateway
               path: spec.topology.parameters.externalAccess
               uiType: select
+            networkPolicyMode:
+              fieldParams:
+                defaultValue: open
+                helperText: Gateway only blocks direct access except from the shared gateway and explicitly allowed peer selectors.
+                label: Network exposure
+                options:
+                  - label: Open (backward compatible)
+                    value: open
+                  - label: Gateway only
+                    value: gatewayOnly
+              path: spec.topology.parameters.networkPolicy.mode
+              uiType: select
+              validation:
+                celExpressions:
+                  - celExpr: '!has(spec.topology.parameters.networkPolicy) || spec.topology.parameters.networkPolicy.mode != "gatewayOnly" || spec.topology.parameters.externalAccess == "EnvoyAIGateway"'
+                    message: Gateway only requires External access = Envoy AI Gateway
             tokenLimitPerHour:
               fieldParams:
                 helperText: Only with Envoy AI Gateway. Leave empty for the default (1000) when a Redis/Valkey rate-limit backend is configured.
@@ -1953,6 +2189,7 @@ spec:
                 min: 1
           componentsOrder:
             - externalAccess
+            - networkPolicyMode
             - tokenLimitPerHour
           description: 'Configure how clients reach the model. Pick one external access path: a per-instance Service (ClusterIP / LoadBalancer / NodePort), or the shared Envoy AI Gateway (API key per model, token metering and optional per-key quotas).'
           label: Routing
@@ -2561,6 +2798,22 @@ spec:
                     value: EnvoyAIGateway
               path: spec.topology.parameters.externalAccess
               uiType: select
+            networkPolicyMode:
+              fieldParams:
+                defaultValue: open
+                helperText: Gateway only requires the Envoy AI Gateway and blocks direct ingress.
+                label: Network exposure
+                options:
+                  - label: Open (backward compatible)
+                    value: open
+                  - label: Gateway only
+                    value: gatewayOnly
+              path: spec.topology.parameters.networkPolicy.mode
+              uiType: select
+              validation:
+                celExpressions:
+                  - celExpr: '!has(spec.topology.parameters.networkPolicy) || spec.topology.parameters.networkPolicy.mode != "gatewayOnly" || spec.topology.parameters.externalAccess == "EnvoyAIGateway"'
+                    message: Gateway only requires External access = Envoy AI Gateway
             tokenLimitPerHour:
               fieldParams:
                 helperText: Only with Envoy AI Gateway. Leave empty for the default (1000) when a Redis/Valkey rate-limit backend is configured.
@@ -2574,6 +2827,7 @@ spec:
                 min: 1
           componentsOrder:
             - externalAccess
+            - networkPolicyMode
             - tokenLimitPerHour
           description: How clients reach the model. ClusterIP stays in-cluster; LoadBalancer and NodePort create a Service in front of the predictor pods; Envoy AI Gateway publishes an embedding model or a custom container that serves the OpenAI or TypeSafe API on the shared Gateway, with an API key.
           label: Routing

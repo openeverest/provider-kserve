@@ -8,7 +8,10 @@
 // +k8s:openapi-gen=true
 package components
 
-import corev1 "k8s.io/api/core/v1"
+import (
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 // ModelCacheRef selects an existing KServe local model cache. An empty Namespace
 // references a cluster-scoped LocalModelCache; a Namespace selects the
@@ -40,6 +43,27 @@ type ModelCredentialsRef struct {
 type DisruptionBudgetSpec struct {
 	// MinAvailable prevents voluntary disruptions from evicting all model pods.
 	MinAvailable int32 `json:"minAvailable,omitempty"`
+}
+
+const (
+	NetworkPolicyOpen        = "open"
+	NetworkPolicyGatewayOnly = "gatewayOnly"
+)
+
+// NetworkPolicyPeer selects approved ingress pods and/or namespaces.
+type NetworkPolicyPeer struct {
+	NamespaceSelector *metav1.LabelSelector `json:"namespaceSelector,omitempty"`
+	PodSelector       *metav1.LabelSelector `json:"podSelector,omitempty"`
+}
+
+// NetworkPolicySpec controls direct ingress to model workload pods.
+type NetworkPolicySpec struct {
+	// Mode is open (backward compatible) or gatewayOnly.
+	Mode string `json:"mode,omitempty"`
+
+	// AllowedPeers add explicitly approved monitoring, controller, or client
+	// sources while gatewayOnly is selected.
+	AllowedPeers []NetworkPolicyPeer `json:"allowedPeers,omitempty"`
 }
 
 // LoRAAdapterSpec identifies one LoRA fine-tune served alongside the base model.

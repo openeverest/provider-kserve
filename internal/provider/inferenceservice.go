@@ -248,6 +248,8 @@ func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
 	} else if params.BackendAPIKeySecret != "" {
 		errs = append(errs, field.Forbidden(paramsPath.Child("backendAPIKeySecret"), "requires topology.parameters.externalAccess EnvoyAIGateway"))
 	}
+	errs = append(errs, validateNetworkPolicy(topo.NetworkPolicy, topo.UsesAIGateway(),
+		topologyParametersPath.Child("networkPolicy"))...)
 	if limit := topo.TokenLimitPerHour; limit != nil {
 		switch {
 		case !topo.UsesAIGateway():
@@ -735,6 +737,10 @@ func (p *Provider) syncPredictor(c *controller.Context) error {
 	}
 	var topo predictor.PredictorTopologyParameters
 	c.TryDecodeTopologyParameters(&topo)
+	if err := reconcileNetworkPolicy(c, common.ComponentPredictor, topo.NetworkPolicy,
+		topo.UsesAIGateway(), predictorTargetPort(isvc)); err != nil {
+		return err
+	}
 	if err := deleteLegacyPodMonitor(c); err != nil {
 		return err
 	}
