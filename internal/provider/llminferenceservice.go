@@ -183,9 +183,20 @@ func validateLLM(in *corev1alpha1.Instance) field.ErrorList {
 		}
 	}
 	effRes := withGPUCount(comp.Resources, params.GpuCount, cpuProfile)
+	normalizedHeadRes := effRes
+	if cpuProfile {
+		normalizedHeadRes = nil
+		if effRes != nil {
+			res := mirrorLimitsToRequests(*effRes)
+			normalizedHeadRes = &res
+		}
+	}
 	errs = append(errs, validateTensorGPU(effRes, params.TensorParallelSize, cpuProfile, gpuPath)...)
 	if params.WorkerCount != nil {
 		errs = append(errs, validateTensorGPU(overlayResources(effRes, params.WorkerResources), params.TensorParallelSize, cpuProfile, paramsPath.Child("workerResources"))...)
+		errs = append(errs, validateWorkerResourceParity(
+			normalizedHeadRes, overlayResources(normalizedHeadRes, params.WorkerResources),
+			paramsPath.Child("workerResources"))...)
 	}
 	if (topo.PrefillWorkerCount != nil || topo.PrefillWorkerResources != nil) && !topo.EnablePrefill {
 		errs = append(errs, field.Invalid(topologyParametersPath.Child("enablePrefill"), false, "must be true for prefill workers"))
@@ -200,6 +211,9 @@ func validateLLM(in *corev1alpha1.Instance) field.ErrorList {
 	)...)
 	if topo.PrefillWorkerCount != nil {
 		errs = append(errs, validateTensorGPU(overlayResources(effRes, topo.PrefillWorkerResources), params.TensorParallelSize, cpuProfile, topologyParametersPath.Child("prefillWorkerResources"))...)
+		errs = append(errs, validateWorkerResourceParity(
+			normalizedHeadRes, overlayResources(normalizedHeadRes, topo.PrefillWorkerResources),
+			topologyParametersPath.Child("prefillWorkerResources"))...)
 	}
 	return append(errs, validateLoRAParams(in.Name, params, paramsPath)...)
 }
@@ -669,6 +683,9 @@ func buildLLMInferenceService(c *controller.Context) (*kservev1alpha2.LLMInferen
 
 	if params.WorkerCount != nil {
 		workerRes := overlayResources(effRes, params.WorkerResources)
+		if isCPUProfile {
+			workerRes = normalizeCPUResources(workerRes)
+		}
 		spec.Worker = buildWorkerPodSpec(workerRes, !isCPUProfile)
 		applyLLMScheduling(spec.Worker, comp.SchedulingPolicy, spec.Labels, workerRes)
 	}
@@ -805,6 +822,9 @@ func buildLLMInferenceService(c *controller.Context) (*kservev1alpha2.LLMInferen
 		}
 		if topo.PrefillWorkerCount != nil {
 			workerRes := overlayResources(effRes, topo.PrefillWorkerResources)
+			if isCPUProfile {
+				workerRes = normalizeCPUResources(workerRes)
+			}
 			prefill.Worker = buildWorkerPodSpec(workerRes, !isCPUProfile)
 			applyLLMScheduling(prefill.Worker, comp.SchedulingPolicy, prefill.Labels, workerRes)
 		}
@@ -1043,6 +1063,45 @@ func mirrorLimitsToRequests(res corev1.ResourceRequirements) corev1.ResourceRequ
 	return res
 }
 
+func normalizeCPUResources(res *corev1.ResourceRequirements) *corev1.ResourceRequirements {
+	if res == nil {
+		return nil
+	}
+	out := mirrorLimitsToRequests(*res)
+	return &out
+}
+
+func validateWorkerResourceParity(
+	head, worker *corev1.ResourceRequirements,
+	path *field.Path,
+) field.ErrorList {
+	if worker == nil || workerResourceRequirementsEqual(head, worker) {
+		return nil
+	}
+	return field.ErrorList{field.Invalid(path, field.OmitValueType{},
+		"worker resources must match the head pod for a complete pipeline serving group")}
+}
+
+func workerResourceRequirementsEqual(a, b *corev1.ResourceRequirements) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return resourceListsEqual(a.Limits, b.Limits) && resourceListsEqual(a.Requests, b.Requests)
+}
+
+func resourceListsEqual(a, b corev1.ResourceList) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for name, quantity := range a {
+		other, ok := b[name]
+		if !ok || quantity.Cmp(other) != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // ensureModelPullerServiceAccount creates/updates a ServiceAccount referencing
 // the configured HuggingFace token Secret.
 func ensureModelPullerServiceAccount(c *controller.Context) error {
@@ -1084,7 +1143,7 @@ func (p *Provider) statusLLM(c *controller.Context) (controller.Status, error) {
 
 	ready := llmisvc.Status.GetCondition(apis.ConditionReady)
 	if ready != nil && ready.IsTrue() {
-		if waiting := unservedWorkload(llmisvc.Status.Workloads); waiting != "" {
+		if waiting := unservedServingGroups(llmisvc.Status.Workloads, c, params); waiting != "" {
 			return report(controller.Progressing(waiting)), nil
 		}
 
@@ -1139,12 +1198,53 @@ func unservedWorkload(ws *kservev1alpha2.WorkloadStatus) string {
 	if ws == nil {
 		return ""
 	}
+
 	for _, w := range []*kservev1alpha2.ObservedWorkloadStatus{ws.Primary, ws.Prefill} {
 		if w != nil && ptr.Deref(w.ReadyReplicas, 0) == 0 {
 			return fmt.Sprintf("Waiting for %s %s to have a ready pod", w.Kind, w.Name)
 		}
 	}
 	return ""
+}
+
+func unservedServingGroups(ws *kservev1alpha2.WorkloadStatus, c *controller.Context, params components.VllmCustomSpec) string {
+	if ws == nil {
+		return ""
+	}
+	comp := c.Instance().Spec.Components[common.ComponentLlmEngine]
+	var topo llm.LlmTopologyParameters
+	c.TryDecodeTopologyParameters(&topo)
+	primaryDesired := ptrOrDefault(comp.Replicas, 1)
+	if scaling := decodeScaling(params); scaling.enabled() {
+		primaryDesired = ptrOrDefault(scaling.min, 1)
+	}
+	if waiting := unservedGroup("primary", ws.Primary, primaryDesired, ptrOrDefault(params.WorkerCount, 0)); waiting != "" {
+		return waiting
+	}
+	if topo.EnablePrefill {
+		prefillDesired := ptrOrDefault(topo.PrefillReplicas, 1)
+		if scaling := prefillScaling(topo); scaling.enabled() {
+			prefillDesired = ptrOrDefault(scaling.min, 1)
+		}
+		return unservedGroup("prefill", ws.Prefill, prefillDesired, ptrOrDefault(topo.PrefillWorkerCount, 0))
+	}
+	return ""
+}
+
+func unservedGroup(
+	role string,
+	workload *kservev1alpha2.ObservedWorkloadStatus,
+	desiredGroups, workers int32,
+) string {
+	if workload == nil || ptr.Deref(workload.ReadyReplicas, 0) >= desiredGroups {
+		return ""
+	}
+	group := role + " serving group"
+	if workers > 0 {
+		group = fmt.Sprintf("%s (head + %d worker pods)", group, workers)
+	}
+	return fmt.Sprintf("Waiting for %s to reach %d ready replica groups; %d ready",
+		group, desiredGroups, ptr.Deref(workload.ReadyReplicas, 0))
 }
 
 // llmConnectionDetails resolves how to reach a Ready model based on its expose
