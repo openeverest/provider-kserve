@@ -322,7 +322,7 @@ Source of truth: [definition/versions.yaml](definition/versions.yaml).
 | `tensorParallelSize` | int32 | vLLM tensor parallelism (`--tensor-parallel-size`). When `nvidia.com/gpu` is set on the head (or workers), the GPU count must be ≥ this value. Skipped on CPU / no GPU key. |
 | `pipelineParallelSize` | int32 | vLLM pipeline parallelism (`--pipeline-parallel-size`). When `workerCount` is set this must equal `workerCount + 1`. Alone it does not create worker pods. |
 | `workerCount` | int32 | Extra decode worker pods besides the head (one sharded model). Turns on `LLMInferenceService.spec.worker`. Requires matching `pipelineParallelSize`. See [Serve a model that does not fit on one node](docs/llm-multi-node.md). |
-| `workerResources` | ResourceRequirements | Optional worker CPU/memory/GPU. Unset copies `llmEngine.resources`. Requires `workerCount`. |
+| `workerResources` | ResourceRequirements | Optional CPU/memory/GPU overlay for workers. The resulting requests and limits must match the head pod; unset copies `llmEngine.resources`. Requires `workerCount`. |
 | `dataParallelSize` | int32 | vLLM data parallelism (`ParallelismSpec.data`); common for Mixture-of-Experts replica layouts. Mutually exclusive with `pipelineParallelSize`; the provider mirrors it into `dataLocal` for a single-node layout. |
 | `expertParallel` | string | `enabled` / `disabled` (default) expert parallelism (`ParallelismSpec.expert`) for MoE models (Mixtral, DeepSeek, Qwen-MoE). |
 | `computeProfile` | string | `gpu` (default) uses the bundled CUDA presets; `cpu` composes the CPU-only `kserve-config-llm-cpu` config via `baseRefs`. See [Compute profile](#compute-profile-cpu-serving). |
@@ -598,7 +598,13 @@ an OpenAI-compatible `/openai/v1/embeddings` endpoint. See
 | `prefillScalingActuator` | string | Prefill WVA actuator: `keda` (default) or `hpa`. Must match decode when both sides autoscale. |
 | `prefillPipelineParallelSize` | int32 | Prefill pipeline parallelism. Required when `prefillWorkerCount` is set (`count + 1`). |
 | `prefillWorkerCount` | int32 | Extra prefill worker pods besides the prefill head. Requires `enablePrefill`. |
-| `prefillWorkerResources` | ResourceRequirements | Optional prefill worker resources. Unset copies `llmEngine.resources`. Requires `prefillWorkerCount`. |
+| `prefillWorkerResources` | ResourceRequirements | Optional prefill worker resource overlay. Resulting requests and limits must match the prefill head; unset copies `llmEngine.resources`. Requires `prefillWorkerCount`. |
+
+Each decode or prefill replica is treated as one complete serving group when
+workers are present. Desired-replica status counts all pods in those groups, and
+Instance readiness names the blocked primary or prefill group until every
+configured group is ready. Head and worker scheduling comes from the same
+component policy, preventing a worker-only placement mismatch.
 | `enableMetrics` | bool | Publish vLLM's metrics endpoint (`:8000/metrics`) to monitoring. Defaults to enabled. |
 | `enableTracing` | bool | Enable KServe distributed tracing (OTLP) across gateway/scheduler/model. Disabled by default. |
 | `tracingEndpoint` | string | Optional OTLP exporter endpoint (`OTEL_EXPORTER_OTLP_ENDPOINT`); used only when `enableTracing` is true. |

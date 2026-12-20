@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -1049,6 +1051,46 @@ func TestUnservedWorkload(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUnservedServingGroups(t *testing.T) {
+	t.Parallel()
+	observed := func(ready int32) *kservev1alpha2.ObservedWorkloadStatus {
+		return &kservev1alpha2.ObservedWorkloadStatus{ReadyReplicas: ptr.To(ready)}
+	}
+	params := components.VllmCustomSpec{
+		WorkerCount: ptr.To(int32(1)), PipelineParallelSize: ptr.To(int32(2)),
+	}
+	topo := llm.LlmTopologyParameters{
+		EnablePrefill: true, PrefillWorkerCount: ptr.To(int32(2)),
+	}
+	c := llmContext(t, ptr.To(int32(2)), params, topo)
+	status := &kservev1alpha2.WorkloadStatus{
+		Primary: observed(1),
+		Prefill: observed(0),
+	}
+	got := unservedServingGroups(status, c, params)
+	assert.Contains(t, got, "primary serving group (head + 1 worker pods)")
+	assert.Contains(t, got, "1 ready")
+
+	status.Primary = observed(2)
+	got = unservedServingGroups(status, c, params)
+	assert.Contains(t, got, "prefill serving group (head + 2 worker pods)")
+}
+
+func TestValidateWorkerResourceParity(t *testing.T) {
+	t.Parallel()
+	res := &corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2")},
+		Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("4")},
+	}
+	other := res.DeepCopy()
+	other.Limits[corev1.ResourceCPU] = resource.MustParse("2")
+
+	assert.Empty(t, validateWorkerResourceParity(res, res.DeepCopy(), llmEnginePath.Child("parameters", "workerResources")))
+	errs := validateWorkerResourceParity(res, other, llmEnginePath.Child("parameters", "workerResources"))
+	require.Len(t, errs, 1)
+	assert.Contains(t, errs[0].Detail, "must match the head")
 }
 
 func TestStatusLLMPresetsNotCombined(t *testing.T) {
