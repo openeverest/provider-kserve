@@ -14,6 +14,8 @@ spec:
     parameters:
       externalAccess: EnvoyAIGateway
       tokenLimitPerHour: 50
+      networkPolicy:
+        mode: gatewayOnly
   components:
     predictor:
       type: modelServer
@@ -24,6 +26,8 @@ spec:
         port: 8000
         healthPath: /health
         openAICompatible: true
+        disruptionBudget:
+          minAvailable: 1
       resources:
         requests: {cpu: 50m, memory: 64Mi}
         limits: {cpu: 500m, memory: 256Mi}
@@ -40,6 +44,8 @@ spec:
     parameters:
       externalAccess: EnvoyAIGateway
       tokenLimitPerHour: 100000
+      networkPolicy:
+        mode: gatewayOnly
   components:
     predictor:
       type: modelServer
@@ -50,6 +56,8 @@ spec:
         port: 8000
         healthPath: /health
         openAICompatible: true
+        disruptionBudget:
+          minAvailable: 1
       resources:
         requests: {cpu: 50m, memory: 64Mi}
         limits: {cpu: 500m, memory: 256Mi}

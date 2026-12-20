@@ -33,3 +33,54 @@ spec:
             content: python3 gateway_probe.py
             check:
               ($error): ~
+        - script:
+            content: |
+              set -eu
+              for instance in gw-quota gw-open; do
+                kubectl -n "$NAMESPACE" get networkpolicy/${instance}-predictor-network
+                kubectl -n "$NAMESPACE" get poddisruptionbudget/${instance}-predictor-pdb \
+                  -o jsonpath='{.spec.minAvailable}' | grep -q '^1$'
+              done
+
+              direct_probe() {
+                pod=$1
+                service=$2
+                kubectl -n "$NAMESPACE" run "$pod" --rm -i --restart=Never \
+                  --image=curlimages/curl:8.17.0 --quiet -- \
+                  --fail --silent --show-error --max-time 5 \
+                  "http://${service}:8000/health"
+              }
+
+              if direct_probe direct-gateway-denied gw-open-predictor >/dev/null 2>&1; then
+                echo "unapproved direct model access succeeded" >&2
+                exit 1
+              fi
+
+              kubectl -n "$NAMESPACE" patch instance/gw-open --type=merge \
+                -p '{"spec":{"topology":{"parameters":{"networkPolicy":{"mode":"open"}}}}}'
+              kubectl -n "$NAMESPACE" wait networkpolicy/gw-open-predictor-network \
+                --for=delete --timeout=2m
+              if kubectl -n "$NAMESPACE" get networkpolicy/gw-open-predictor-network >/dev/null 2>&1; then
+                echo "open mode retained the provider NetworkPolicy" >&2
+                exit 1
+              fi
+
+              kubectl -n "$NAMESPACE" patch instance/gw-open --type=merge \
+                -p '{"spec":{"topology":{"parameters":{"networkPolicy":{"mode":"gatewayOnly"}}}}}'
+              for attempt in $(seq 1 60); do
+                if kubectl -n "$NAMESPACE" get networkpolicy/gw-open-predictor-network >/dev/null 2>&1; then
+                  break
+                fi
+                sleep 2
+              done
+              kubectl -n "$NAMESPACE" get networkpolicy/gw-open-predictor-network
+              for attempt in $(seq 1 30); do
+                if ! direct_probe direct-gateway-restored-$attempt gw-open-predictor >/dev/null 2>&1; then
+                  break
+                fi
+                sleep 2
+              done
+              if direct_probe direct-gateway-restored-final gw-open-predictor >/dev/null 2>&1; then
+                echo "gatewayOnly policy did not converge back" >&2
+                exit 1
+              fi

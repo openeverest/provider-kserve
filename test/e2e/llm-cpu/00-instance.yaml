@@ -31,6 +31,8 @@ spec:
         credentials:
           secretName: test-llm-model-credentials
           serviceAccountName: test-llm-model-reader
+        disruptionBudget:
+          minAvailable: 1
         computeProfile: cpu
         kvCacheSpaceGi: 1
         engine:

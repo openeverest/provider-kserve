@@ -68,6 +68,8 @@ spec:
                 echo "credential value leaked into Instance status" >&2
                 exit 1
               fi
+              kubectl -n "$NAMESPACE" get poddisruptionbudget/${instance}-llmengine-pdb \
+                -o jsonpath='{.spec.minAvailable}' | grep -q '^1$'
 
     - name: shared-cache
       try:
@@ -289,6 +291,29 @@ spec:
                 if [ -n "$state" ] &&
                   [ "$(printf '%s\n' "$state" | jq -r '.reason')" = InvalidReference ] &&
                   printf '%s\n' "$state" | jq -r '.message' | grep -q HF_TOKEN; then
+                  echo "$state"
+                  kubectl -n "$NAMESPACE" delete "instance/$instance" --wait=true --timeout=3m
+                  exit 0
+                fi
+                sleep 2
+              done
+              kubectl -n "$NAMESPACE" get "instance/$instance" -o yaml
+              exit 1
+
+    - name: invalid-autoscaling-dependency
+      try:
+        - apply:
+            file: 35-invalid-autoscaling.yaml
+        - script:
+            content: |
+              set -eu
+              instance=test-llm-invalid-autoscaling
+              for attempt in $(seq 1 60); do
+                state=$(kubectl -n "$NAMESPACE" get "instance/$instance" -o json |
+                  jq -r '[.status.conditions[]? | select(.type == "ReferencesResolved")][0] // empty')
+                if [ -n "$state" ] &&
+                  [ "$(printf '%s\n' "$state" | jq -r '.reason')" = InvalidReference ] &&
+                  printf '%s\n' "$state" | jq -r '.message' | grep -q 'autoscaling'; then
                   echo "$state"
                   kubectl -n "$NAMESPACE" delete "instance/$instance" --wait=true --timeout=3m
                   exit 0
