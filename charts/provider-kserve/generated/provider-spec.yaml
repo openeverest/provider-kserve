@@ -219,11 +219,13 @@ spec:
                 loraAdapters catalog (LORA_ADAPTER_CATALOG env on the provider).
               type: string
             loraSlot1:
-              description: LoraSlot1..3 hold catalog adapter names chosen in the UI (empty = unused).
+              description: LoraSlot1 selects the first catalog adapter. Empty leaves the slot unused.
               type: string
             loraSlot2:
+              description: LoraSlot2 selects the second catalog adapter. Empty leaves the slot unused.
               type: string
             loraSlot3:
+              description: LoraSlot3 selects the third catalog adapter. Empty leaves the slot unused.
               type: string
             maxReplicas:
               description: |-

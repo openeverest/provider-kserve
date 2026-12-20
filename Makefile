@@ -116,14 +116,19 @@ compatibility-doc: ## Render docs/compatibility.md from compatibility.json.
 verify-compatibility: ## Verify compatibility.json against repository dependency pins.
 	go run ./hack/compatibility
 
+.PHONY: reference-doc
+reference-doc: ## Render the provider reference from the generated schema.
+	go run ./hack/reference-docs
+
 .PHONY: generate
 generate: manifests helm-sync-rbac sync-kserve-objects sync-dashboards sync-compatibility compatibility-doc ## Run all code generation (RBAC + Helm sync + LLM presets + dashboards + provider spec + compatibility docs).
 	go generate ./...
+	$(MAKE) reference-doc
 	@echo "All generation complete."
 
 GENERATED_PATHS = config/ $(CHART_DIR)/generated/ $(CHART_DIR)/files/ $(CHART_DIR)/Chart.yaml \
 	$(CHART_DIR)/templates/_openeverest_contract.tpl $(CHART_DIR)/templates/openeverest-compat-check.yaml \
-	docs/compatibility.md
+	docs/compatibility.md docs/reference.md
 
 .PHONY: verify
 verify: verify-compatibility ## Verify compatibility, that generated files are up-to-date and that the chart is stamped with the OpenEverest it is built against (for CI).
