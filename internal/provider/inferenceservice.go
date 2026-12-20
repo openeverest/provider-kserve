@@ -202,6 +202,7 @@ func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
 	} else {
 		errs = append(errs, validateRuntimeModel(params, paramsPath)...)
 	}
+	errs = append(errs, validatePredictorCredentialFields(params, paramsPath)...)
 	// KServe's HPA raises a floor below 1 to 1 in Standard mode, so 0 would
 	// silently keep one replica instead of scaling to zero.
 	if params.MinReplicas != nil && *params.MinReplicas < 1 {
@@ -439,9 +440,6 @@ func buildInferenceService(c *controller.Context) (*unstructured.Unstructured, e
 			Name:         sharedMemoryVolume,
 			VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory}},
 		}}
-		if params.ImagePullSecret != "" {
-			predictor.ImagePullSecrets = []corev1.LocalObjectReference{{Name: params.ImagePullSecret}}
-		}
 	case params.ModelFormat == "":
 		return nil, fmt.Errorf("%s.parameters.modelFormat is required", common.ComponentPredictor)
 	default:
@@ -456,7 +454,10 @@ func buildInferenceService(c *controller.Context) (*unstructured.Unstructured, e
 			SecurityContext: params.ContainerSecurityContext,
 		}
 	}
-	predictor.ServiceAccountName = params.ServiceAccountName
+	predictor.ServiceAccountName = effectiveServiceAccount(params.Credentials, params.ServiceAccountName)
+	if pullSecret := effectiveRegistrySecret(params.Credentials, params.ImagePullSecret, params.StorageURI); pullSecret != "" {
+		predictor.ImagePullSecrets = append(predictor.ImagePullSecrets, corev1.LocalObjectReference{Name: pullSecret})
+	}
 	predictor.SecurityContext = params.SecurityContext
 	predictor.Labels = c.PodLabels(common.ComponentPredictor)
 	if policy := comp.SchedulingPolicy; policy != nil {
@@ -516,6 +517,7 @@ func buildInferenceService(c *controller.Context) (*unstructured.Unstructured, e
 	isvc.SetLabels(meta.Labels)
 	isvc.SetAnnotations(meta.Annotations)
 	isvc.Object["spec"] = spec
+	applyStorageCredentialAnnotation(isvc, params.Credentials, params.StorageURI)
 	if err := applyModelCacheMetadata(c, isvc, params.ModelCacheRef); err != nil {
 		return nil, err
 	}
@@ -639,7 +641,7 @@ func gpuDeploymentStrategy() *appsv1.DeploymentStrategy {
 // storage-initializer reads the token from the pod's ServiceAccount. A
 // user-set serviceAccountName wins, so that account must carry the token.
 func usesHFTokenServiceAccount(params components.ModelServerCustomSpec) bool {
-	return params.ServiceAccountName == "" && common.HFTokenSecretName() != "" && strings.HasPrefix(params.StorageURI, "hf://")
+	return usesGlobalHFSecret(params.Credentials, params.ServiceAccountName, params.StorageURI)
 }
 
 // resolveCatalogModel fills modelFormat, storageURI and task from the catalog

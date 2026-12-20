@@ -333,6 +333,7 @@ Source of truth: [definition/versions.yaml](definition/versions.yaml).
 | `disableStorageInitializer` | bool | Skip the step that makes the model available to vLLM; the model must already be at `/mnt/models`. Not allowed with `oci://` / `oci+native://` models. |
 | `modelCacheRef` | object | Existing `LocalModelCache` reference; set `name` for a cluster-scoped cache or `name` + the Instance `namespace` for a `LocalModelNamespaceCache`. The cache source URI must match `modelURI`. |
 | `imagePullSecret` | string | Secret in the Instance namespace for pulling from a private registry, typically an [OCI model image](#oci-model-images). Set on head, worker and prefill pods. |
+| `credentials` | object | Existing `secretName` and/or `serviceAccountName` in the Instance namespace for model downloads and workload identity. Secret shape is validated from `modelURI`. |
 | `minReplicas` | int32 | Decode WVA autoscaling floor (≥ 1). Setting `minReplicas` or `maxReplicas` enables `LLMInferenceService.spec.scaling` and ignores `llmEngine.replicas`. |
 | `maxReplicas` | int32 | Decode WVA autoscaling ceiling. Required when decode autoscaling is enabled. |
 | `scalingActuator` | string | WVA actuator: `keda` (default) or `hpa`. KEDA queries Prometheus directly; HPA needs a Prometheus Adapter. |
@@ -406,6 +407,39 @@ PVC/PV resources until the cache is deleted; deletion remains blocked while serv
 resources reference it. Keep cache credentials on the cache's `serviceAccountName` rather
 than in the Instance.
 
+### Model credentials
+
+Use `credentials` to keep private-model authentication outside the Instance:
+
+```yaml
+parameters:
+  modelURI: hf://my-org/private-model
+  credentials:
+    secretName: private-model-token
+    serviceAccountName: model-reader
+```
+
+The provider validates the referenced objects during admission and again when they
+change. KServe consumes the Secret without copying its data into Instance status:
+
+| Model URI | Required Secret shape |
+|---|---|
+| `hf://` | `HF_TOKEN` |
+| `s3://` | `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` |
+| `gs://` | `gcloud-application-credentials.json` containing valid JSON |
+| `oci://` / `oci+native://` | `kubernetes.io/dockerconfigjson` with a valid `.dockerconfigjson` |
+
+`serviceAccountName` can be used alone for workload identity and cloud IAM. For
+Hugging Face, S3, or GCS it is attached to the KServe storage initializer.
+When both are set, the ServiceAccount supplies workload identity while the Secret
+annotation selects static download credentials. The provider applies the same
+ServiceAccount and OCI pull Secret to head, worker, and prefill workloads.
+
+The chart-global Hugging Face token remains the fallback for backward compatibility;
+per-Instance `credentials` override it. For local caches, configure credentials on
+the user-owned `LocalModelCache` because cache downloads run independently of the
+Instance pods.
+
 ### `predictor` (modelServer) parameters
 
 | Field | Type | Description |
@@ -425,6 +459,7 @@ than in the Instance.
 | `task` | string | Hugging Face runtime task (`--task`), e.g. `text_embedding`. Only with `modelFormat: huggingface`; a `--task` in `args` wins. |
 | `gpuCount` | int32 | GPUs (`nvidia.com/gpu`) per predictor pod. Unset takes the catalog entry's value; `0` runs on CPU. GPU predictors tolerate the `nvidia.com/gpu` `NoSchedule` taint and roll out without a surge pod. |
 | `serviceAccountName` | string | ServiceAccount the predictor pods run as (e.g. one bound to cloud IAM). Empty uses the namespace default. |
+| `credentials` | object | Existing `secretName` and/or `serviceAccountName` for model downloads or registry pulls. Conflicting legacy `serviceAccountName` / `imagePullSecret` values are rejected. |
 | `labels` | map | Added to the InferenceService; KServe copies them to the pods. Provider-managed keys are rejected. |
 | `annotations` | map | Added to the InferenceService; KServe copies them to the pods. `serving.kserve.io/deploymentMode` is rejected. |
 | `securityContext` | PodSecurityContext | Pod-level security context. |
