@@ -116,6 +116,8 @@ func validateLLM(in *corev1alpha1.Instance) field.ErrorList {
 
 	var topo llm.LlmTopologyParameters
 	decodeParameters(in.GetTopologyParameters(), &topo)
+	errs = append(errs, validateDisruptionBudget(params.DisruptionBudget,
+		desiredLLMPodsForSpec(comp, params, topo), paramsPath.Child("disruptionBudget"))...)
 	accessPath := topologyParametersPath.Child("externalAccess")
 	switch topo.ExternalAccess {
 	case "", llm.ExternalAccessClusterIP, llm.ExternalAccessLoadBalancer, llm.ExternalAccessNodePort, llm.ExternalAccessEnvoyAIGateway:
@@ -934,6 +936,9 @@ func (p *Provider) syncLLM(c *controller.Context) error {
 		return err
 	}
 	if err := common.Apply(c.Context(), c.Client(), c.Instance(), llmisvc); err != nil {
+		return err
+	}
+	if err := reconcileDisruptionBudget(c, common.ComponentLlmEngine, params.DisruptionBudget); err != nil {
 		return err
 	}
 

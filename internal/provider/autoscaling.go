@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -192,14 +193,22 @@ func triggerAuthenticationReady(c *controller.Context, config autoscalingConfig)
 
 func desiredLLMPods(c *controller.Context, params components.VllmCustomSpec) int32 {
 	comp := c.Instance().Spec.Components[common.ComponentLlmEngine]
+	var topo llm.LlmTopologyParameters
+	c.TryDecodeTopologyParameters(&topo)
+	return desiredLLMPodsForSpec(comp, params, topo)
+}
+
+func desiredLLMPodsForSpec(
+	comp corev1alpha1.ComponentSpec,
+	params components.VllmCustomSpec,
+	topo llm.LlmTopologyParameters,
+) int32 {
 	decodeGroups := ptrOrDefault(comp.Replicas, 1)
 	if scaling := decodeScaling(params); scaling.enabled() {
 		decodeGroups = ptrOrDefault(scaling.min, 1)
 	}
 	decodePods := decodeGroups * (ptrOrDefault(params.WorkerCount, 0) + 1)
 
-	var topo llm.LlmTopologyParameters
-	c.TryDecodeTopologyParameters(&topo)
 	if !topo.EnablePrefill {
 		return decodePods
 	}

@@ -997,7 +997,7 @@ func TestBuildLLMInferenceServiceRolloutStrategy(t *testing.T) {
 		noSurge(t, got.Spec.Prefill.RolloutStrategy)
 	})
 
-	t.Run("cpu profile keeps the default strategy", func(t *testing.T) {
+	t.Run("cpu profile keeps Kubernetes warm-surge default", func(t *testing.T) {
 		t.Parallel()
 		got, err := buildLLMInferenceService(llmContext(t, nil, components.VllmCustomSpec{ComputeProfile: "cpu"}, llm.LlmTopologyParameters{}))
 		if err != nil {

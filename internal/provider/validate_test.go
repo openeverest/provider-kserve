@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -148,6 +149,17 @@ func TestValidate(t *testing.T) {
 			fixture: llmFixture,
 			mutate:  component(common.ComponentLlmEngine, func(c *corev1alpha1.ComponentSpec) { c.Replicas = new(int32(-1)) }),
 			want:    []string{"spec.components[llmEngine].replicas"},
+		},
+		{
+			name:    "llm disruption floor exceeds replicas",
+			fixture: llmFixture,
+			mutate: func(in *corev1alpha1.Instance) {
+				component(common.ComponentLlmEngine, func(c *corev1alpha1.ComponentSpec) {
+					c.Replicas = ptr.To(int32(1))
+				})(in)
+				llmParams(`{"disruptionBudget":{"minAvailable":2}}`)(in)
+			},
+			want: []string{"spec.components[llmEngine].parameters.disruptionBudget.minAvailable"},
 		},
 		{
 			name:    "data and pipeline parallelism",
@@ -291,6 +303,17 @@ func TestValidate(t *testing.T) {
 			fixture: predictorFixture,
 			mutate:  component(common.ComponentPredictor, func(c *corev1alpha1.ComponentSpec) { c.Replicas = new(int32(0)) }),
 			want:    []string{"spec.components[predictor].replicas"},
+		},
+		{
+			name:    "predictor disruption floor exceeds replicas",
+			fixture: predictorFixture,
+			mutate: func(in *corev1alpha1.Instance) {
+				component(common.ComponentPredictor, func(c *corev1alpha1.ComponentSpec) {
+					c.Replicas = ptr.To(int32(1))
+				})(in)
+				predictorParams(`{"disruptionBudget":{"minAvailable":2}}`)(in)
+			},
+			want: []string{"spec.components[predictor].parameters.disruptionBudget.minAvailable"},
 		},
 		{
 			name:    "negative predictor GPU count",

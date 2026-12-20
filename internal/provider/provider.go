@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
+	policyv1 "k8s.io/api/policy/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -35,6 +36,7 @@ func New() *Provider {
 		controller.WatchOwned(&kservev1alpha2.LLMInferenceServiceConfig{}),
 		controller.WatchOwned(unstructuredObject(inferenceServiceGVK)),
 		controller.WatchOwned(&corev1.Service{}),
+		controller.WatchOwned(&policyv1.PodDisruptionBudget{}),
 		controller.WatchExternal(&corev1.Secret{},
 			handler.EnqueueRequestsFromMapFunc(p.enqueueCredentialInstances())),
 		controller.WatchExternal(&corev1.ServiceAccount{},
@@ -55,6 +57,7 @@ func New() *Provider {
 	p.BaseProvider = controller.BaseProvider{
 		ProviderName: common.ProviderName,
 		SchemeFuncs: []func(*runtime.Scheme) error{
+			policyv1.AddToScheme,
 			kservev1alpha2.AddToScheme,
 		},
 		WatchConfigs: watches,
@@ -119,12 +122,22 @@ func (p *Provider) Cleanup(c *controller.Context) error {
 		if err := c.Delete(&kservev1alpha2.LLMInferenceServiceConfig{ObjectMeta: c.ObjectMeta(instanceConfigName(c.Name()))}); err != nil {
 			return err
 		}
+		if err := c.Delete(&policyv1.PodDisruptionBudget{
+			ObjectMeta: c.ObjectMeta(disruptionBudgetName(c.Name(), common.ComponentLlmEngine)),
+		}); err != nil {
+			return err
+		}
 		return c.Delete(&corev1.Secret{ObjectMeta: c.ObjectMeta(aiGatewayKeySecretName(c.Name()))})
 	case common.TopologyPredictor:
 		isvc := unstructuredObject(inferenceServiceGVK)
 		isvc.SetName(c.Name())
 		isvc.SetNamespace(c.Namespace())
 		if err := c.Delete(isvc); err != nil {
+			return err
+		}
+		if err := c.Delete(&policyv1.PodDisruptionBudget{
+			ObjectMeta: c.ObjectMeta(disruptionBudgetName(c.Name(), common.ComponentPredictor)),
+		}); err != nil {
 			return err
 		}
 		return c.Delete(&corev1.Secret{ObjectMeta: c.ObjectMeta(aiGatewayKeySecretName(c.Name()))})

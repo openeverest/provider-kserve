@@ -148,6 +148,25 @@ ui:
           validation:
             min: 0
             max: 32
+        disruptionBudget:
+          uiType: group
+          groupType: toggleable
+          label: Disruption budget
+          description: >-
+            Protect a minimum number of serving pods from voluntary eviction.
+            Leave unset to keep disruption management outside the provider.
+          components:
+            minAvailable:
+              uiType: number
+              path: spec.components.llmEngine.parameters.disruptionBudget.minAvailable
+              fieldParams:
+                label: Minimum available pods
+                defaultValue: 1
+              validation:
+                min: 1
+                int: true
+          componentsOrder:
+          - minAvailable
         autoscaling:
           uiType: group
           groupType: toggleable
@@ -311,6 +330,7 @@ ui:
           - workerResources
       componentsOrder:
       - replicas
+      - disruptionBudget
       - autoscaling
       - parallelism
       - multiNode

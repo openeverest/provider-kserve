@@ -363,9 +363,27 @@ ui:
           validation:
             min: 1
             max: 32
+        disruptionBudget:
+          uiType: group
+          groupType: toggleable
+          label: Disruption budget
+          description: Protect a minimum number of predictor pods from voluntary eviction.
+          components:
+            minAvailable:
+              uiType: number
+              path: spec.components.predictor.parameters.disruptionBudget.minAvailable
+              fieldParams:
+                label: Minimum available pods
+                defaultValue: 1
+              validation:
+                min: 1
+                int: true
+          componentsOrder:
+          - minAvailable
       componentsOrder:
       - minReplicas
       - maxReplicas
+      - disruptionBudget
     routing:
       label: Routing
       description: >-

@@ -80,6 +80,14 @@ spec:
                 Must remain false for oci:// and oci+native:// models, and when LoRA
                 adapters use hf:// or s3:// URIs.
               type: boolean
+            disruptionBudget:
+              description: DisruptionBudget protects running model pods from voluntary evictions.
+              properties:
+                minAvailable:
+                  description: MinAvailable prevents voluntary disruptions from evicting all model pods.
+                  format: int32
+                  type: integer
+              type: object
             engine:
               description: |-
                 Engine holds first-class vLLM engine settings (context length, memory,
@@ -598,6 +606,14 @@ spec:
                     namespace. It may carry workload identity annotations, referenced Secrets
                     or imagePullSecrets.
                   type: string
+              type: object
+            disruptionBudget:
+              description: DisruptionBudget protects running predictor pods from voluntary evictions.
+              properties:
+                minAvailable:
+                  description: MinAvailable prevents voluntary disruptions from evicting all model pods.
+                  format: int32
+                  type: integer
               type: object
             env:
               description: |-
@@ -2059,6 +2075,23 @@ spec:
               groupType: toggleable
               label: Autoscaling
               uiType: group
+            disruptionBudget:
+              components:
+                minAvailable:
+                  fieldParams:
+                    defaultValue: 1
+                    label: Minimum available pods
+                  path: spec.components.llmEngine.parameters.disruptionBudget.minAvailable
+                  uiType: number
+                  validation:
+                    int: true
+                    min: 1
+              componentsOrder:
+                - minAvailable
+              description: Protect a minimum number of serving pods from voluntary eviction. Leave unset to keep disruption management outside the provider.
+              groupType: toggleable
+              label: Disruption budget
+              uiType: group
             multiNode:
               components:
                 workerCount:
@@ -2171,6 +2204,7 @@ spec:
                 min: 0
           componentsOrder:
             - replicas
+            - disruptionBudget
             - autoscaling
             - parallelism
             - multiNode
@@ -2569,6 +2603,23 @@ spec:
           label: Serving Runtime
         scaling:
           components:
+            disruptionBudget:
+              components:
+                minAvailable:
+                  fieldParams:
+                    defaultValue: 1
+                    label: Minimum available pods
+                  path: spec.components.predictor.parameters.disruptionBudget.minAvailable
+                  uiType: number
+                  validation:
+                    int: true
+                    min: 1
+              componentsOrder:
+                - minAvailable
+              description: Protect a minimum number of predictor pods from voluntary eviction.
+              groupType: toggleable
+              label: Disruption budget
+              uiType: group
             maxReplicas:
               fieldParams:
                 label: Max Replicas
@@ -2592,6 +2643,7 @@ spec:
           componentsOrder:
             - minReplicas
             - maxReplicas
+            - disruptionBudget
           description: Autoscaling bounds for the predictor.
           label: Scaling
         scheduling:
