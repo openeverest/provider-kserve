@@ -1049,29 +1049,32 @@ func (p *Provider) statusLLM(c *controller.Context) (controller.Status, error) {
 	comp := c.Instance().Spec.Components[common.ComponentLlmEngine]
 	var params components.VllmCustomSpec
 	c.TryDecodeComponentParameters(comp, &params)
+	report := func(status controller.Status) controller.Status {
+		return status.WithDesiredReplicas(common.ComponentLlmEngine, desiredLLMPods(c, params))
+	}
 	if status, pending, err := modelCacheStatus(c, params.ModelCacheRef); err != nil {
 		return controller.Status{}, err
 	} else if pending {
-		return status, nil
+		return report(status), nil
 	}
 
 	llmisvc := &kservev1alpha2.LLMInferenceService{}
 	if err := c.Get(llmisvc, c.Name()); err != nil {
-		return controller.Progressing("Waiting for LLMInferenceService"), nil
+		return report(controller.Progressing("Waiting for LLMInferenceService")), nil
 	}
 
 	if presets := llmisvc.Status.GetCondition(kservev1alpha2.PresetsCombined); presets != nil && presets.IsFalse() {
 		s := controller.Progressing(presets.Message)
 		if terminalPresetsReasons[presets.Reason] {
-			return s.WithTerminalProblem(presets.Reason, presets.Message), nil
+			return report(s.WithTerminalProblem(presets.Reason, presets.Message)), nil
 		}
-		return s.WithProblem(cmp.Or(presets.Reason, "PresetsNotCombined"), presets.Message), nil
+		return report(s.WithProblem(cmp.Or(presets.Reason, "PresetsNotCombined"), presets.Message)), nil
 	}
 
 	ready := llmisvc.Status.GetCondition(apis.ConditionReady)
 	if ready != nil && ready.IsTrue() {
 		if waiting := unservedWorkload(llmisvc.Status.Workloads); waiting != "" {
-			return controller.Progressing(waiting), nil
+			return report(controller.Progressing(waiting)), nil
 		}
 
 		var topo llm.LlmTopologyParameters
@@ -1088,24 +1091,24 @@ func (p *Provider) statusLLM(c *controller.Context) (controller.Status, error) {
 				return controller.Status{}, err
 			}
 			if waiting != "" {
-				return controller.Progressing(waiting), nil
+				return report(controller.Progressing(waiting)), nil
 			}
-			return controller.ReadyWithConnectionDetails(details), nil
+			return report(controller.ReadyWithConnectionDetails(details)), nil
 		}
 
 		// Otherwise surface connection details from the external Service or
 		// direct KServe workload URL.
 		details, err := p.llmConnectionDetails(c, llmisvc)
 		if err != nil {
-			return controller.Progressing(err.Error()), nil
+			return report(controller.Progressing(err.Error())), nil
 		}
 		if details != nil {
-			return controller.ReadyWithConnectionDetails(*details), nil
+			return report(controller.ReadyWithConnectionDetails(*details)), nil
 		}
-		return controller.Ready(), nil
+		return report(controller.Ready()), nil
 	}
 
-	return controller.Progressing(conditionMessage(ready, "LLMInferenceService is being created")), nil
+	return report(controller.Progressing(conditionMessage(ready, "LLMInferenceService is being created"))), nil
 }
 
 // terminalPresetsReasons are the PresetsCombined failures that only a change

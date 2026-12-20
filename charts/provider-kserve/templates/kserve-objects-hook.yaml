@@ -46,6 +46,9 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments", "daemonsets"]
     verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "patch", "update"]
   - apiGroups: ["cert-manager.io"]
     resources: ["certificates"]
     verbs: ["get", "list", "watch", "patch", "update"]
@@ -134,6 +137,13 @@ spec:
               kubectl -n "${NAMESPACE}" patch daemonset kserve-localmodelnode-agent \
                 --type=strategic \
                 -p '{"spec":{"template":{"spec":{"securityContext":{"fsGroup":1000},"containers":[{"name":"manager","securityContext":{"runAsUser":1000,"runAsGroup":1000,"runAsNonRoot":true}}],"initContainers":[{"name":"localmodel-volume-permissions","image":"busybox:1.36","command":["sh","-c","chown -R 1000:1000 /mnt/models && chmod 0770 /mnt/models"],"securityContext":{"runAsUser":0,"runAsNonRoot":false,"allowPrivilegeEscalation":false},"volumeMounts":[{"name":"models","mountPath":"/mnt/models"}]}]}}}}'
+              {{- end }}
+              {{- if .Values.autoscaling.prometheus.url }}
+              {{- $prometheus := dict "url" .Values.autoscaling.prometheus.url "tlsInsecureSkipVerify" .Values.autoscaling.prometheus.tlsInsecureSkipVerify "authModes" .Values.autoscaling.prometheus.authModes "triggerAuthName" .Values.autoscaling.prometheus.triggerAuthName "triggerAuthKind" .Values.autoscaling.prometheus.triggerAuthKind }}
+              {{- $autoscalingConfig := dict "prometheus" $prometheus | toJson }}
+              kubectl -n "${NAMESPACE}" patch configmap inferenceservice-config \
+                --type=merge \
+                -p {{ dict "data" (dict "autoscaling-wva-controller-config" $autoscalingConfig) | toJson | quote }}
               {{- end }}
               for d in {{ if .Values.kserveResources.enabled }}kserve-controller-manager{{ end }} {{ if .Values.kserveLlmisvcResources.enabled }}llmisvc-controller-manager{{ end }} {{ if .Values.kserveLocalmodelResources.enabled }}kserve-localmodel-controller-manager{{ end }}; do
                 kubectl -n "${NAMESPACE}" rollout status "deploy/${d}" --timeout=600s

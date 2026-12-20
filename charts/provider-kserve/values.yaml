@@ -562,6 +562,23 @@ kserveLocalmodelResources:
         nodeSelector:
           kserve/localmodel: worker
 
+# WVA autoscaling dependencies shared by KServe's HPA and KEDA actuator paths.
+# Leaving url empty keeps autoscaling instances blocked at reference validation;
+# fixed replicas do not need any of these dependencies.
+autoscaling:
+  prometheus:
+    # -- Prometheus base URL reachable from KEDA/WVA (for example
+    # http://monitoring-prometheus.monitoring.svc:9090)
+    url: ""
+    # -- Skip Prometheus TLS verification (KEDA trigger setting)
+    tlsInsecureSkipVerify: false
+    # -- Optional KEDA auth modes (bearer, basic, tls)
+    authModes: ""
+    # -- Optional pre-existing KEDA TriggerAuthentication name
+    triggerAuthName: ""
+    # -- TriggerAuthentication or ClusterTriggerAuthentication
+    triggerAuthKind: TriggerAuthentication
+
 # -- KServe's ClusterServingRuntimes, which the InferenceService controller
 # selects from by model format (needed by the predictor topology). Vendored from
 # the kserve-runtime-configs chart by `make sync-kserve-objects` and applied by

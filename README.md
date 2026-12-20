@@ -338,6 +338,19 @@ Source of truth: [definition/versions.yaml](definition/versions.yaml).
 | `maxReplicas` | int32 | Decode WVA autoscaling ceiling. Required when decode autoscaling is enabled. |
 | `scalingActuator` | string | WVA actuator: `keda` (default) or `hpa`. KEDA queries Prometheus directly; HPA needs a Prometheus Adapter. |
 
+Autoscaling is reference-validated rather than assumed. Set
+`autoscaling.prometheus.url` in chart values before selecting KEDA or HPA; the
+provider writes that URL into KServe's WVA config. KEDA also requires the
+`ScaledObject` CRD and any configured TriggerAuthentication. HPA requires an
+available `v1beta1.external.metrics.k8s.io` APIService. Missing dependencies are
+reported as `InvalidReference` before KServe accepts an unserviceable scaling
+configuration.
+
+The provider intentionally rejects a replica floor below one. KServe/WVA
+scale-to-zero is not supported until cold-start and readiness are proven. Status
+reports the desired pod count across complete serving groups, including decode
+workers and optional prefill workers.
+
 `spec.components.llmEngine.schedulingPolicy` (scheduler name, node selector, affinity,
 tolerations, topology spread constraints) is applied to every model pod: decode, prefill and
 their workers.
