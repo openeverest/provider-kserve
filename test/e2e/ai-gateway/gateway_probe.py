@@ -5,6 +5,7 @@ with the credentials each Instance publishes in its connection Secret.
 """
 
 import base64
+import datetime
 import json
 import os
 import socket
@@ -28,6 +29,47 @@ def connection(instance):
     secret = kubectl("get", f"instance/{instance}", "-o", "jsonpath={.status.connectionSecretRef.name}")
     data = json.loads(kubectl("get", f"secret/{secret}", "-o", "json"))["data"]
     return {k: base64.b64decode(v).decode() for k, v in data.items()}
+
+
+def apply_json(obj):
+    cmd = ["kubectl", "-n", NS, "apply", "-f", "-"]
+    subprocess.run(cmd, check=True, input=json.dumps(obj), capture_output=True, text=True)
+
+
+def key_secret(name, instance, key_id, key, owner_kind="user", owner_name=None,
+               state=None, expires_at=None):
+    inst = json.loads(kubectl("get", f"instance/{instance}", "-o", "json"))
+    annotations = {
+        "openeverest.io/ai-gateway-key-id": key_id,
+        "openeverest.io/ai-gateway-models": f"{NS}/{instance}",
+    }
+    if state is not None:
+        annotations["openeverest.io/ai-gateway-key-state"] = state
+    if expires_at is not None:
+        annotations["openeverest.io/ai-gateway-key-expires-at"] = expires_at
+    return {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {
+            "name": name,
+            "namespace": NS,
+            "labels": {
+                "openeverest.io/ai-gateway-key": "true",
+                "openeverest.io/ai-gateway-key-owner-kind": owner_kind,
+                "openeverest.io/ai-gateway-key-owner-name": owner_name or name,
+                "app.kubernetes.io/managed-by": "provider-kserve-e2e",
+            },
+            "annotations": annotations,
+            "ownerReferences": [{
+                "apiVersion": "core.openeverest.io/v1alpha1",
+                "kind": "Instance",
+                "name": instance,
+                "uid": inst["metadata"]["uid"],
+            }],
+        },
+        "type": "Opaque",
+        "stringData": {"api_key": key},
+    }
 
 
 def wait_for(description, fn, attempts=60, delay=2):
@@ -136,6 +178,63 @@ def main():
         gw.expect(OPEN, "not-a-key", 401, attempts=5)
         gw.expect(QUOTA, open_["password"], 403, attempts=5)
         print("auth: missing/invalid key 401, other model's key 403")
+
+        # Bring-your-own keys: consumers are independent and model-scoped.
+        alpha_id = "k_e2ealphaconsumer"
+        alpha_key = "oe_sk_e2e_alpha_consumer_unique_value"
+        beta_key = "oe_sk_e2e_beta_consumer_unique_value"
+        alpha = key_secret("e2e-alpha-key", OPEN, alpha_id, alpha_key,
+                           owner_name="invoice-service")
+        beta = key_secret("e2e-beta-key", OPEN, "k_e2ebetaconsumer", beta_key,
+                          owner_kind="application", owner_name="analytics")
+        apply_json(alpha)
+        apply_json(beta)
+        gw.expect(OPEN, alpha_key, 200)
+        gw.expect(OPEN, beta_key, 200)
+        gw.expect(QUOTA, alpha_key, 403, attempts=5)
+        print("consumers: two independent keys 200, model scope 403")
+
+        # Every key involved in an ID collision is removed; other keys survive.
+        collision = key_secret("e2e-collision-key", OPEN, alpha_id,
+                               "oe_sk_e2e_collision_unique_value",
+                               owner_name="collision")
+        apply_json(collision)
+        gw.expect(OPEN, alpha_key, 401)
+        gw.expect(OPEN, collision["stringData"]["api_key"], 401)
+        gw.expect(OPEN, beta_key, 200, attempts=5)
+        kubectl("delete", "secret/e2e-collision-key")
+        gw.expect(OPEN, alpha_key, 200)
+        print("collision: colliding keys 401, unrelated consumer 200")
+
+        # Retained revocation removes only the selected consumer.
+        kubectl(
+            "patch", "secret/e2e-alpha-key", "--type=merge", "-p",
+            '{"metadata":{"annotations":'
+            '{"openeverest.io/ai-gateway-key-state":"revoked"}}}',
+        )
+        gw.expect(OPEN, alpha_key, 401)
+        gw.expect(OPEN, beta_key, 200, attempts=5)
+        print("revocation: selected key 401, unrelated consumer 200")
+
+        # Rotation overlap: old and replacement keys work until the old key expires.
+        overlap_old_key = "oe_sk_e2e_overlap_old_unique_value"
+        overlap_new_key = "oe_sk_e2e_overlap_new_unique_value"
+        expires_at = (
+            datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=90)
+        ).strftime("%Y-%m-%dT%H:%M:%SZ")
+        overlap_old = key_secret(
+            "e2e-overlap-old-key", OPEN, "k_e2eoverlapold",
+            overlap_old_key, owner_name="rotating-app", expires_at=expires_at)
+        overlap_new = key_secret(
+            "e2e-overlap-new-key", OPEN, "k_e2eoverlapnew",
+            overlap_new_key, owner_name="rotating-app")
+        apply_json(overlap_old)
+        apply_json(overlap_new)
+        gw.expect(OPEN, overlap_old_key, 200)
+        gw.expect(OPEN, overlap_new_key, 200)
+        gw.expect(OPEN, overlap_old_key, 401)
+        gw.expect(OPEN, overlap_new_key, 200, attempts=5)
+        print("rotation overlap: old key expires 401, replacement stays 200")
 
         # Rotation: deleting the key Secret mints a new key; the old one stops working.
         kubectl("delete", f"secret/{OPEN}-ai-gateway-key")
