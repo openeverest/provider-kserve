@@ -331,6 +331,7 @@ Source of truth: [definition/versions.yaml](definition/versions.yaml).
 | `baseRefs` | []string | `LLMInferenceServiceConfig` names to inherit/merge. |
 | `config` | string | Inline `LLMInferenceServiceConfig` spec body. See [Advanced customization](#advanced-customization-inline-config). |
 | `disableStorageInitializer` | bool | Skip the step that makes the model available to vLLM; the model must already be at `/mnt/models`. Not allowed with `oci://` / `oci+native://` models. |
+| `modelCacheRef` | object | Existing `LocalModelCache` reference; set `name` for a cluster-scoped cache or `name` + the Instance `namespace` for a `LocalModelNamespaceCache`. The cache source URI must match `modelURI`. |
 | `imagePullSecret` | string | Secret in the Instance namespace for pulling from a private registry, typically an [OCI model image](#oci-model-images). Set on head, worker and prefill pods. |
 | `minReplicas` | int32 | Decode WVA autoscaling floor (≥ 1). Setting `minReplicas` or `maxReplicas` enables `LLMInferenceService.spec.scaling` and ignores `llmEngine.replicas`. |
 | `maxReplicas` | int32 | Decode WVA autoscaling ceiling. Required when decode autoscaling is enabled. |
@@ -339,6 +340,71 @@ Source of truth: [definition/versions.yaml](definition/versions.yaml).
 `spec.components.llmEngine.schedulingPolicy` (scheduler name, node selector, affinity,
 tolerations, topology spread constraints) is applied to every model pod: decode, prefill and
 their workers.
+
+### Local model caches
+
+`modelCacheRef` selects an existing KServe cache without transferring ownership to the
+Instance. Omitting `namespace` references a cluster-scoped `LocalModelCache`; setting it to
+the Instance namespace references a `LocalModelNamespaceCache`. The selected cache's
+`sourceModelUri` must match `modelURI` (or predictor `storageURI`) exactly or by subdirectory.
+KServe rejects ambiguous cache selection, and the Instance stays unready while no cache
+copy is downloaded or after cache downloads fail.
+
+The provider chart installs KServe's cache controller, CRDs, and node agent. Add
+`kserve/localmodel=worker` to nodes eligible for cache storage, then create one
+`LocalModelNodeGroup` and a user-owned cache:
+
+```yaml
+apiVersion: serving.kserve.io/v1alpha1
+kind: LocalModelNodeGroup
+metadata:
+  name: gpu-workers
+spec:
+  storageLimit: 1Ti
+  persistentVolumeSpec:
+    accessModes: [ReadWriteOnce]
+    capacity:
+      storage: 1Ti
+    local:
+      path: /models
+    storageClassName: local-storage
+    nodeAffinity:
+      required:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kserve/localmodel
+                operator: In
+                values: [worker]
+  persistentVolumeClaimSpec:
+    accessModes: [ReadWriteOnce]
+    resources:
+      requests:
+        storage: 1Ti
+    storageClassName: local-storage
+---
+apiVersion: serving.kserve.io/v1alpha1
+kind: LocalModelCache
+metadata:
+  name: smollm2
+spec:
+  sourceModelUri: hf://HuggingFaceTB/SmolLM2-135M-Instruct
+  modelSize: 1Gi
+  nodeGroups: [gpu-workers]
+```
+
+Reference it from any number of Instances:
+
+```yaml
+parameters:
+  modelURI: hf://HuggingFaceTB/SmolLM2-135M-Instruct
+  modelCacheRef:
+    name: smollm2
+```
+
+Deleting an Instance does not delete the cache. KServe retains cache download storage and
+PVC/PV resources until the cache is deleted; deletion remains blocked while serving
+resources reference it. Keep cache credentials on the cache's `serviceAccountName` rather
+than in the Instance.
 
 ### `predictor` (modelServer) parameters
 
@@ -353,6 +419,7 @@ their workers.
 | `maxReplicas` | int32 | Autoscaling ceiling. |
 | `config` | string | Inline `InferenceService` spec body. Structured fields win conflicts. See [Predictor inline config](#predictor-inline-config). |
 | `storageContainer` | string | `ClusterStorageContainer` that downloads the model (`spec.predictor.storageContainerName`). Empty lets KServe match one on the URI scheme. Validation fails if it is missing, disabled, or does not support `storageURI`. |
+| `modelCacheRef` | object | Existing KServe local cache for `storageURI`; accepts the same `name` / optional Instance `namespace` form as the LLM topology. |
 | `env` | []EnvVar | Extra environment variables on the model server container (supports `valueFrom`). |
 | `args` | []string | Appended to the serving runtime's arguments, e.g. `--task=text_embedding`. |
 | `task` | string | Hugging Face runtime task (`--task`), e.g. `text_embedding`. Only with `modelFormat: huggingface`; a `--task` in `args` wins. |

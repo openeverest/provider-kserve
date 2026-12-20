@@ -5,25 +5,44 @@ metadata:
 spec:
   description: |
     Serve the pinned SmolLM2-135M-Instruct CPU model through the OpenAI API,
-    prove that a pod restart and resource rollout retain the connection Secret,
-    and expose model-download and runtime-image failures through Instance status.
+    prove that two Instances share one KServe cache without new downloads,
+    retain the connection Secret across restart and rollout, and expose cache,
+    model-download, and runtime-image failures through Instance status.
   catch:
     - script:
         content: |
           kubectl -n "$NAMESPACE" get instance,llminferenceservice,deployment,pod -o wide
           kubectl -n "$NAMESPACE" describe instance
-          kubectl -n "$NAMESPACE" logs job/test-llm-model-cache --all-containers --tail=100
+          kubectl get localmodelcache/test-llm-model-cache -o yaml
+          kubectl -n kserve-localmodel-jobs get jobs -l model=test-llm-model-cache -o wide
+          kubectl -n kserve-localmodel-jobs logs -l model=test-llm-model-cache --all-containers --tail=100
           kubectl -n "$NAMESPACE" logs -l core.openeverest.io/component=llmEngine --all-containers --tail=100
   steps:
     - name: preload-model
       try:
+        - script:
+            content: |
+              set -eu
+              kubectl label nodes --all kserve/localmodel=worker --overwrite
+              kubectl rollout status daemonset/kserve-localmodelnode-agent -n default --timeout=5m
         - apply:
             file: 00-model-cache.yaml
         - script:
             content: |
               set -eu
-              kubectl -n "$NAMESPACE" wait job/test-llm-model-cache \
-                --for=condition=Complete --timeout=15m
+              expected=$(kubectl get nodes -l kserve/localmodel=worker -o name | wc -l | tr -d ' ')
+              for attempt in $(seq 1 180); do
+                available=$(kubectl get localmodelcache/test-llm-model-cache -o jsonpath='{.status.copies.available}' 2>/dev/null || echo 0)
+                failed=$(kubectl get localmodelcache/test-llm-model-cache -o jsonpath='{.status.copies.failed}' 2>/dev/null || echo 0)
+                total=$(kubectl get localmodelcache/test-llm-model-cache -o jsonpath='{.status.copies.total}' 2>/dev/null || echo 0)
+                if [ "${available:-0}" -eq "$expected" ] && [ "${failed:-0}" -eq 0 ] && [ "${total:-0}" -eq "$expected" ]; then
+                  exit 0
+                fi
+                sleep 5
+              done
+              kubectl get localmodelcache/test-llm-model-cache -o yaml
+              kubectl -n kserve-localmodel-jobs get jobs,pods -l model=test-llm-model-cache -o wide
+              exit 1
 
     - name: ready
       try:
@@ -31,6 +50,33 @@ spec:
             file: 00-instance.yaml
         - assert:
             file: 00-assert-ready.yaml
+
+    - name: shared-cache
+      try:
+        - apply:
+            file: 00-instance-shared.yaml
+        - assert:
+            file: 00-assert-shared-ready.yaml
+        - script:
+            content: |
+              set -eu
+              expected_jobs=$(kubectl get nodes -l kserve/localmodel=worker -o name | wc -l | tr -d ' ')
+              actual_jobs=$(kubectl -n kserve-localmodel-jobs get jobs -l model=test-llm-model-cache -o json | jq '.items | length')
+              test "$actual_jobs" -le "$expected_jobs"
+
+              claim() {
+                kubectl -n "$NAMESPACE" get pod -l "core.openeverest.io/instance=$1" -o json |
+                  jq -r '[.items[].spec.volumes[]?.persistentVolumeClaim.claimName // empty] | unique | .[]'
+              }
+              first=$(claim test-llm-smollm)
+              shared=$(claim test-llm-smollm-shared)
+              test -n "$first"
+              test "$shared" = "$first"
+              echo "shared cache PVC: $first; download jobs: $actual_jobs"
+
+              kubectl -n "$NAMESPACE" delete instance/test-llm-smollm-shared --wait=true --timeout=3m
+              kubectl -n "$NAMESPACE" wait llminferenceservice/test-llm-smollm-shared \
+                --for=delete --timeout=3m
 
     - name: infer-restart-rollout
       # Restarts vLLM twice (Pod deletion, then rollout). That took 7m on a
@@ -177,6 +223,8 @@ spec:
                   jq -r '[.status.conditions[]? | select(.type == "PodsReady")][0] // empty')
                 if [ -n "$state" ] && [ "$(printf '%s\n' "$state" | jq -r '.reason')" = CrashLoopBackOff ]; then
                   echo "$state"
+                  kubectl -n "$NAMESPACE" delete "instance/$instance" --wait=true --timeout=3m
+                  kubectl -n "$NAMESPACE" wait "llminferenceservice/$instance" --for=delete --timeout=3m
                   exit 0
                 fi
                 sleep 2
@@ -198,10 +246,47 @@ spec:
                   jq -r '[.status.conditions[]? | select(.type == "PodsReady")][0] // empty')
                 if [ -n "$state" ] && [ "$(printf '%s\n' "$state" | jq -r '.reason')" = ImagePullBackOff ]; then
                   echo "$state"
+                  kubectl -n "$NAMESPACE" delete "instance/$instance" --wait=true --timeout=3m
+                  kubectl -n "$NAMESPACE" wait "llminferenceservice/$instance" --for=delete --timeout=3m
                   exit 0
                 fi
                 sleep 2
               done
               kubectl -n "$NAMESPACE" get "instance/$instance" -o yaml
               kubectl -n "$NAMESPACE" get pod -l "core.openeverest.io/instance=$instance" -o yaml
+              exit 1
+
+    - name: cache-failure
+      timeouts:
+        exec: 20m
+      try:
+        - apply:
+            file: 30-cache-failure.yaml
+        - apply:
+            file: 30-instance-cache-failure.yaml
+        - script:
+            content: |
+              set -eu
+              instance=test-llm-cache-failure
+              for attempt in $(seq 1 180); do
+                state=$(kubectl -n "$NAMESPACE" get "instance/$instance" -o json 2>/dev/null |
+                  jq -r '[.status.conditions[]? | select(.type == "EngineHealthy")][0] // empty')
+                if [ -n "$state" ] && [ "$(printf '%s\n' "$state" | jq -r '.reason')" = ModelCacheDownloadFailed ]; then
+                  echo "$state"
+                  for name in test-llm-cache-failure test-llm-smollm; do
+                    kubectl -n "$NAMESPACE" delete "instance/$name" --wait=true --timeout=3m
+                    kubectl -n "$NAMESPACE" wait "llminferenceservice/$name" --for=delete --timeout=3m
+                  done
+                  kubectl delete localmodelcache/test-llm-model-cache-broken \
+                    localmodelcache/test-llm-model-cache \
+                    --wait=true --timeout=5m
+                  kubectl delete localmodelnodegroup/test-llm-cache-workers \
+                    --wait=true --timeout=3m
+                  exit 0
+                fi
+                sleep 5
+              done
+              kubectl get localmodelcache/test-llm-model-cache-broken -o yaml
+              kubectl -n kserve-localmodel-jobs get jobs,pods -l model=test-llm-model-cache-broken -o wide
+              kubectl -n "$NAMESPACE" get "instance/$instance" -o yaml
               exit 1
