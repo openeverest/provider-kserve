@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -119,7 +120,13 @@ func (r *gatewayAuthReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 		return reconcile.Result{}, fmt.Errorf("listing ai gateway routes: %w", err)
 	}
 
-	keys, warnings := resolveGatewayKeys(secrets.Items, routes.Items, r.gatewayName, r.gatewayNamespace)
+	keys, warnings, nextExpiry := resolveGatewayKeysAt(
+		secrets.Items,
+		routes.Items,
+		r.gatewayName,
+		r.gatewayNamespace,
+		time.Now(),
+	)
 	for _, warning := range warnings {
 		log.FromContext(ctx).Info(warning)
 	}
@@ -136,7 +143,14 @@ func (r *gatewayAuthReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 	if err := common.Apply(ctx, r.client, gateway, policy); err != nil {
 		return reconcile.Result{}, fmt.Errorf("applying ai gateway security policy: %w", err)
 	}
-	return reconcile.Result{}, nil
+	result := reconcile.Result{}
+	if !nextExpiry.IsZero() {
+		result.RequeueAfter = time.Until(nextExpiry)
+		if result.RequeueAfter <= 0 {
+			result.RequeueAfter = time.Nanosecond
+		}
+	}
+	return result, nil
 }
 
 // placeholderKey reuses the stored placeholder value so re-renders do not
@@ -170,15 +184,26 @@ func (r *gatewayAuthReconciler) deleteOutputs(ctx context.Context) error {
 // resolveGatewayKeys turns API key Secrets into keys with the served model
 // names they may call. It fails closed: a key only reaches models in its own
 // namespace, a model name served by more than one route is granted to nobody,
-// and keys without any resolvable model are left out entirely. Envoy rejects
-// the whole policy, and with it every route on the Gateway, when two keys
-// share an ID or a value, so every key involved in such a collision is left
-// out instead: a collision only ever affects the colliding keys.
+// keys without any resolvable model, keys marked revoked, and expired keys are
+// left out entirely. Envoy rejects the whole policy, and with it every route on
+// the Gateway, when two keys share an ID or a value, so every key involved in
+// such a collision is left out instead: a collision only ever affects the
+// colliding keys.
 func resolveGatewayKeys(
 	secrets []corev1.Secret,
 	routes []unstructured.Unstructured,
 	gatewayName, gatewayNamespace string,
 ) ([]gatewayKey, []string) {
+	keys, warnings, _ := resolveGatewayKeysAt(secrets, routes, gatewayName, gatewayNamespace, time.Now())
+	return keys, warnings
+}
+
+func resolveGatewayKeysAt(
+	secrets []corev1.Secret,
+	routes []unstructured.Unstructured,
+	gatewayName, gatewayNamespace string,
+	now time.Time,
+) ([]gatewayKey, []string, time.Time) {
 	routeModels := map[string][]string{}
 	servedBy := map[string]int{}
 	for i := range routes {
@@ -202,18 +227,40 @@ func resolveGatewayKeys(
 	var candidates []gatewayKey
 	var refs []string
 	var warnings []string
+	var nextExpiry time.Time
 	for i := range secrets {
 		secret := &secrets[i]
 		ref := secret.Namespace + "/" + secret.Name
 		id := secret.Annotations[aiGatewayKeyIDAnnotation]
 		value := string(secret.Data[aiGatewayKeyDataKey])
+		state := secret.Annotations[aiGatewayKeyStateAnnotation]
 		switch {
+		case state == aiGatewayKeyStateRevoked:
+			warnings = append(warnings, fmt.Sprintf("skipping api key secret %s: key is revoked", ref))
+			continue
+		case state != "" && state != aiGatewayKeyStateActive:
+			warnings = append(warnings, fmt.Sprintf("skipping api key secret %s: invalid key state", ref))
+			continue
 		case !validAPIKeyID.MatchString(id):
 			warnings = append(warnings, fmt.Sprintf("skipping api key secret %s: invalid key id %q", ref, id))
 			continue
 		case value == "":
 			warnings = append(warnings, fmt.Sprintf("skipping api key secret %s: empty %s", ref, aiGatewayKeyDataKey))
 			continue
+		}
+
+		var expiresAt time.Time
+		if raw := secret.Annotations[aiGatewayKeyExpiresAtAnnotation]; raw != "" {
+			parsed, err := time.Parse(time.RFC3339, raw)
+			if err != nil {
+				warnings = append(warnings, fmt.Sprintf("skipping api key secret %s: invalid expiry", ref))
+				continue
+			}
+			expiresAt = parsed
+			if !expiresAt.After(now) {
+				warnings = append(warnings, fmt.Sprintf("skipping api key secret %s: key is expired", ref))
+				continue
+			}
 		}
 
 		var models []string
@@ -241,8 +288,12 @@ func resolveGatewayKeys(
 			continue
 		}
 		slices.Sort(models)
-		candidates = append(candidates, gatewayKey{id: id, value: value, models: slices.Compact(models)})
+		models = slices.Compact(models)
+		candidates = append(candidates, gatewayKey{id: id, value: value, models: models})
 		refs = append(refs, ref)
+		if !expiresAt.IsZero() && (nextExpiry.IsZero() || expiresAt.Before(nextExpiry)) {
+			nextExpiry = expiresAt
+		}
 	}
 
 	ids := map[string]int{}
@@ -263,7 +314,7 @@ func resolveGatewayKeys(
 			keys = append(keys, key)
 		}
 	}
-	return keys, warnings
+	return keys, warnings, nextExpiry
 }
 
 func buildGatewayCredentials(name, namespace, placeholder string, keys []gatewayKey) *corev1.Secret {

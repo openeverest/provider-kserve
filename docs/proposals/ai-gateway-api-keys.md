@@ -26,8 +26,6 @@ the model with the OpenAI `model` field, and authenticate with
 
 ### Non-goals (this iteration)
 
-- Key lifecycle behavior beyond Secret deletion. Expiry and retained revocation
-  are specified by ADR 0002 for M4.1b but are not implemented yet.
 - Rotation with a grace period, where the old and new key both work for a while.
 - A provider API for selecting an arbitrary key Secret. Writers, including
   plugin-user-management's bring-your-own credential flow, implement that
@@ -473,6 +471,8 @@ AI Gateway's processing step.
   `x-api-key` (section 3.3).
 - `ai-gateway-models` is a comma-separated list in canonical form (section 3.1).
 - The connection details URI includes `/v1` (section 3.6).
+- Missing lifecycle state means `active`, while `revoked` or an expired key is
+  omitted. The renderer requeues for the next `expires-at` instant.
 - The provider does not own a bring-your-own-key API; compatible writer
   Secrets, including plugin-user-management's `passwordSecretRef` flow, are
   supported under ADR 0002.

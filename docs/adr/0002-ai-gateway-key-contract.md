@@ -104,10 +104,9 @@ M4.1 uses these optional annotations:
 | `openeverest.io/ai-gateway-key-state` | `active` or `revoked`; absent means `active` for legacy compatibility. |
 | `openeverest.io/ai-gateway-key-expires-at` | RFC 3339 UTC timestamp. At or after this instant the key is inactive. |
 
-The M3 renderer does not yet consume these fields. Writers must not set them
-until the M4.1b behavior lands, except that `active` has no effect and is
-equivalent to the missing field. A `revoked` record or an expired record must
-not reach the aggregated gateway credentials.
+The provider renderer consumes these fields on every reconciliation. Missing
+state is equivalent to `active`, and missing expiry is unbounded. A `revoked`
+record or an expired record does not reach the aggregated gateway credentials.
 
 Revocation has two supported forms:
 

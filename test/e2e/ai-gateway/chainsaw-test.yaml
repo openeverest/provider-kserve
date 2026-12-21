@@ -5,9 +5,10 @@ metadata:
 spec:
   description: |
     Expose two OpenAI-compatible simulator Instances through Envoy AI Gateway
-    and prove routing, API-key auth, per-model access, key rotation, route
-    self-healing, and per-key token quotas through the real Gateway. Needs the
-    stack installed with ENABLE_AI_GATEWAY=true (dev/Tiltfile).
+    and prove routing, API-key auth, per-model access, independent consumers,
+    collision handling, lifecycle enforcement, key rotation, route self-healing,
+    and per-key token quotas through the real Gateway. Needs the stack installed
+    with ENABLE_AI_GATEWAY=true (dev/Tiltfile).
   catch:
     - script:
         content: |
