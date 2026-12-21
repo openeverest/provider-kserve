@@ -281,6 +281,10 @@ kubectl -n team-a get instance qwen-small -w
 The provider generates a random key per Instance (kept for the life of the
 Instance, like a database password) and publishes everything a client needs
 in the Instance connection details: the UI, or the `<instance>-conn` Secret.
+Additional consumer-specific keys can be created by plugin-user-management
+or another writer that follows the
+[AI Gateway key contract](adr/0002-ai-gateway-key-contract.md). The provider's
+legacy key stays unchanged.
 
 | Field | Content |
 |---|---|
@@ -316,7 +320,8 @@ Anthropic-style clients can send the key in `x-api-key` instead.
 
 - **Rotate a key:** `kubectl -n <ns> delete secret <instance>-ai-gateway-key`.
   A new key is generated within seconds, connection details update, and the
-  old key stops working.
+  old key stops working. Consumer keys are rotated or revoked by their owning
+  writer; deleting one must not affect the model or another consumer.
 - **Remove a model:** deleting the Instance deletes its key. Switching
   `externalAccess` away from `EnvoyAIGateway` keeps the key but it stops
   working until the Instance is exposed through the Gateway again.
