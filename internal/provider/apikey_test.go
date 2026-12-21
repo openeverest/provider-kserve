@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -111,6 +112,7 @@ func TestEnsureAIGatewayKey(t *testing.T) {
 		created.Labels[managedByLabel] != "everest" ||
 		created.Labels["app.kubernetes.io/instance"] != "llama" ||
 		created.Labels[contract.ProviderLabel] != common.ProviderName ||
+		created.Annotations[aiGatewayKeyStateAnnotation] != aiGatewayKeyStateActive ||
 		created.Annotations[aiGatewayModelsAnnotation] != "ns/llama" {
 		t.Fatalf("key metadata = %v / %v", created.Labels, created.Annotations)
 	}
@@ -132,6 +134,7 @@ func TestEnsureAIGatewayKey(t *testing.T) {
 		tampered := getKeySecret(t, cl)
 		delete(tampered.Labels, aiGatewayKeyLabel)
 		tampered.Annotations[aiGatewayModelsAnnotation] = "other/model"
+		delete(tampered.Annotations, aiGatewayKeyStateAnnotation)
 		delete(tampered.Data, aiGatewayKeyDataKey)
 		if err := cl.Update(context.Background(), tampered); err != nil {
 			t.Fatal(err)
@@ -141,7 +144,9 @@ func TestEnsureAIGatewayKey(t *testing.T) {
 			t.Fatal(err)
 		}
 		fixed := getKeySecret(t, cl)
-		if fixed.Labels[aiGatewayKeyLabel] != "true" || fixed.Annotations[aiGatewayModelsAnnotation] != "ns/llama" {
+		if fixed.Labels[aiGatewayKeyLabel] != "true" ||
+			fixed.Annotations[aiGatewayModelsAnnotation] != "ns/llama" ||
+			fixed.Annotations[aiGatewayKeyStateAnnotation] != aiGatewayKeyStateActive {
 			t.Fatalf("metadata not restored: %v / %v", fixed.Labels, fixed.Annotations)
 		}
 		if fixed.Annotations[aiGatewayKeyIDAnnotation] != id {
@@ -151,6 +156,59 @@ func TestEnsureAIGatewayKey(t *testing.T) {
 			t.Fatalf("missing key value not regenerated: %q", newKey)
 		}
 	})
+}
+
+func TestEnsureAIGatewayKeyMigratesLegacyMetadata(t *testing.T) {
+	t.Parallel()
+
+	owner := metav1.OwnerReference{
+		APIVersion: corev1alpha1.GroupVersion.String(),
+		Kind:       "Instance",
+		Name:       "llama",
+		UID:        "uid-1",
+	}
+	legacy := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "llama-ai-gateway-key",
+			Namespace: "ns",
+			Labels: map[string]string{
+				aiGatewayKeyLabel:          "true",
+				aiGatewayKeyOwnerKindLabel: aiGatewayKeyOwnerKindInstance,
+				aiGatewayKeyOwnerNameLabel: "llama",
+			},
+			Annotations: map[string]string{
+				aiGatewayKeyIDAnnotation:  "k_legacy12345678",
+				aiGatewayModelsAnnotation: "ns/llama",
+			},
+			OwnerReferences: []metav1.OwnerReference{owner},
+		},
+		Type: corev1.SecretTypeOpaque,
+		Data: map[string][]byte{aiGatewayKeyDataKey: []byte("oe_sk_legacy-key")},
+	}
+	cl := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(legacy).Build()
+
+	if err := ensureAIGatewayKey(keyContext(t, cl)); err != nil {
+		t.Fatal(err)
+	}
+
+	migrated := getKeySecret(t, cl)
+	if migrated.Annotations[aiGatewayKeyIDAnnotation] != "k_legacy12345678" ||
+		string(migrated.Data[aiGatewayKeyDataKey]) != "oe_sk_legacy-key" {
+		t.Fatal("legacy key identity or value changed during metadata migration")
+	}
+	if migrated.Annotations[aiGatewayKeyStateAnnotation] != aiGatewayKeyStateActive {
+		t.Fatalf("legacy key state = %q, want active", migrated.Annotations[aiGatewayKeyStateAnnotation])
+	}
+	if len(migrated.OwnerReferences) != 1 || migrated.OwnerReferences[0] != owner {
+		t.Fatalf("legacy owner references changed: %v", migrated.OwnerReferences)
+	}
+
+	route := aiGatewayRouteObject("ns", "llama-ai-gateway", "gw", "gw-ns", "llama")
+	keys, warnings := resolveGatewayKeys([]corev1.Secret{*migrated}, []unstructured.Unstructured{*route}, "gw", "gw-ns")
+	if len(warnings) != 0 || len(keys) != 1 || keys[0].id != "k_legacy12345678" ||
+		!slices.Equal(keys[0].models, []string{"llama"}) {
+		t.Fatalf("legacy key policy changed: keys %v, warnings %v", keys, warnings)
+	}
 }
 
 func aiGatewayRouteObject(namespace, name, gatewayName, gatewayNamespace string, models ...string) *unstructured.Unstructured {

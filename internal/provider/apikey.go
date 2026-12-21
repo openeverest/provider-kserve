@@ -23,15 +23,17 @@ import (
 const (
 	aiGatewayKeySecretSuffix = "-ai-gateway-key"
 
-	aiGatewayKeyLabel          = "openeverest.io/ai-gateway-key"
-	aiGatewayKeyOwnerKindLabel = "openeverest.io/ai-gateway-key-owner-kind"
-	aiGatewayKeyOwnerNameLabel = "openeverest.io/ai-gateway-key-owner-name"
-	aiGatewayKeyIDAnnotation   = "openeverest.io/ai-gateway-key-id"
+	aiGatewayKeyLabel           = "openeverest.io/ai-gateway-key"
+	aiGatewayKeyOwnerKindLabel  = "openeverest.io/ai-gateway-key-owner-kind"
+	aiGatewayKeyOwnerNameLabel  = "openeverest.io/ai-gateway-key-owner-name"
+	aiGatewayKeyIDAnnotation    = "openeverest.io/ai-gateway-key-id"
+	aiGatewayKeyStateAnnotation = "openeverest.io/ai-gateway-key-state"
 	// Comma-separated <namespace>/<instance> refs the key may call.
 	aiGatewayModelsAnnotation = "openeverest.io/ai-gateway-models"
 	aiGatewayKeyDataKey       = "api_key"
 
 	aiGatewayKeyOwnerKindInstance = "instance"
+	aiGatewayKeyStateActive       = "active"
 	managedByLabel                = "app.kubernetes.io/managed-by"
 
 	apiKeyPrefix   = "oe_sk_"
@@ -150,6 +152,9 @@ func setAIGatewayKeyFields(c *controller.Context, secret *corev1.Secret) error {
 			return err
 		}
 		secret.Annotations[aiGatewayKeyIDAnnotation] = id
+	}
+	if secret.Annotations[aiGatewayKeyStateAnnotation] == "" {
+		secret.Annotations[aiGatewayKeyStateAnnotation] = aiGatewayKeyStateActive
 	}
 
 	if len(secret.Data[aiGatewayKeyDataKey]) == 0 {
