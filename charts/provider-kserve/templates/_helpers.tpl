@@ -133,3 +133,23 @@ tls.key: {{ $cert.Key | b64enc }}
 ca.crt: {{ $ca.Cert | b64enc }}
 {{- end }}
 {{- end }}
+
+{{/* Non-empty on OpenShift, which assigns pod user and group IDs itself. */}}
+{{- define "provider-kserve.isOpenShift" -}}
+{{- if .Capabilities.APIVersions.Has "security.openshift.io/v1" }}true{{ end }}
+{{- end }}
+
+{{/*
+Pod security context of the hook Jobs. hookImage runs as root by default, so
+the user is set explicitly everywhere except on OpenShift, which rejects fixed
+IDs and assigns a non-root one.
+*/}}
+{{- define "provider-kserve.hookPodSecurityContext" -}}
+runAsNonRoot: true
+{{- if not (include "provider-kserve.isOpenShift" .) }}
+runAsUser: 65534
+runAsGroup: 65534
+{{- end }}
+seccompProfile:
+  type: RuntimeDefault
+{{- end }}

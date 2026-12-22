@@ -912,7 +912,7 @@ func TestValidateLLMGpuCount(t *testing.T) {
 	})
 }
 
-func TestApplyStorageInitializerResources(t *testing.T) {
+func TestApplyStorageInitializerOverrides(t *testing.T) {
 	t.Parallel()
 
 	res := &corev1.ResourceRequirements{
@@ -934,9 +934,11 @@ func TestApplyStorageInitializerResources(t *testing.T) {
 		name     string
 		params   components.VllmCustomSpec
 		res      *corev1.ResourceRequirements
+		home     string
 		prefill  bool
 		wantInit bool
 	}{
+		{name: "home without resources", params: components.VllmCustomSpec{ModelURI: "hf://org/model"}, home: "/tmp", wantInit: true},
 		{name: "hf model", params: components.VllmCustomSpec{ModelURI: "hf://org/model"}, res: res, wantInit: true},
 		{name: "s3 model with prefill", params: components.VllmCustomSpec{ModelURI: "s3://bucket/model"}, res: res, prefill: true, wantInit: true},
 		{name: "not configured", params: components.VllmCustomSpec{ModelURI: "hf://org/model"}},
@@ -953,7 +955,7 @@ func TestApplyStorageInitializerResources(t *testing.T) {
 			if tt.prefill {
 				spec.Prefill = &kservev1alpha2.WorkloadSpec{}
 			}
-			applyStorageInitializerResources(&spec, tt.params, tt.res)
+			applyStorageInitializerOverrides(&spec, tt.params, tt.res, tt.home)
 
 			pods := []*corev1.PodSpec{spec.Template, spec.Worker}
 			if tt.prefill {
@@ -969,6 +971,12 @@ func TestApplyStorageInitializerResources(t *testing.T) {
 				}
 				if got == nil {
 					t.Fatalf("missing storage-initializer override in %#v", pod)
+				}
+				if tt.home != "" && !slices.Equal(got.Env, []corev1.EnvVar{{Name: "HOME", Value: tt.home}}) {
+					t.Fatalf("env = %v, want HOME=%s", got.Env, tt.home)
+				}
+				if tt.res == nil {
+					continue
 				}
 				if mem := got.Resources.Limits[corev1.ResourceMemory]; mem.Cmp(resource.MustParse("4Gi")) != 0 {
 					t.Fatalf("memory limit = %s, want 4Gi", mem.String())

@@ -42,8 +42,9 @@ podLabels: {}
 podSecurityContext:
   # -- Run as non-root
   runAsNonRoot: true
-  # -- Security context fsGroup
-  fsGroup: 65534
+  # -- Seccomp profile
+  seccompProfile:
+    type: RuntimeDefault
 
 securityContext:
   # -- Disallow privilege escalation
@@ -54,10 +55,8 @@ securityContext:
       - ALL
   # -- Read-only root filesystem
   readOnlyRootFilesystem: true
-  # -- Run as non-root user
+  # -- Run as the image's non-root user
   runAsNonRoot: true
-  # -- Run as user ID
-  runAsUser: 65534
 
 service:
   # -- Service type
@@ -689,6 +688,17 @@ aiGateway:
 envoy-gateway:
   # -- Install Envoy Gateway into the release namespace
   enabled: false
+  certgen:
+    job:
+      # Use the image's non-root user: OpenShift rejects fixed IDs.
+      pod:
+        securityContext:
+          runAsUser: null
+          runAsGroup: null
+          fsGroup: null
+      securityContext:
+        runAsUser: null
+        runAsGroup: null
   config:
     envoyGateway:
       gateway:
@@ -749,4 +759,7 @@ envoy-ai-gateway-crds: {}
 lws:
   # -- Install the LeaderWorkerSet controller and CRD into the release namespace
   enabled: false
+  podSecurityContext:
+    seccompProfile:
+      type: RuntimeDefault
 

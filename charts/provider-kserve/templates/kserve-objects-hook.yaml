@@ -101,11 +101,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 65534
-        runAsGroup: 65534
-        seccompProfile:
-          type: RuntimeDefault
+        {{- include "provider-kserve.hookPodSecurityContext" . | nindent 8 }}
       containers:
         - name: kserve-objects
           image: {{ .Values.hookImage }}

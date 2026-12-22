@@ -48,9 +48,12 @@ spec:
       # The published CPU vLLM images run as root, but the base preset sets
       # runAsNonRoot: true, so the kubelet refuses to start the container.
       # Override the container securityContext to allow root for this profile.
+      # OpenShift assigns a non-root user instead, which the image also supports.
+      {{- if not (include "provider-kserve.isOpenShift" .) }}
       securityContext:
         runAsNonRoot: false
         runAsUser: 0
+      {{- end }}
 {{- with .Values.cpuProfile.defaultArgs }}
       # Default vLLM args for CPU serving. Flow into the base command via `$@`.
       # A per-instance Advanced inline config `args` on `main` replaces this list.
@@ -61,13 +64,21 @@ spec:
 {{- end }}
 {{- if .Values.kserveRuntimeConfigs.enabled }}
 ---
-{{ .Files.Get "files/kserve/clusterservingruntimes.yaml" }}
+{{- $runtimes := .Files.Get "files/kserve/clusterservingruntimes.yaml" }}
+{{- if include "provider-kserve.isOpenShift" . }}
+{{- $runtimes = regexReplaceAll "(?m)^ +runAsUser: [0-9]+\\n" $runtimes "" }}
+{{- end }}
+{{ $runtimes }}
 {{- end }}
 {{- if .Values.kserveResources.enabled }}
 ---
 {{- $csc := .Files.Get "files/kserve/clusterstoragecontainer.yaml" | fromYaml }}
 {{- with .Values.storageInitializer.resources }}
 {{- $_ := set $csc.spec.container "resources" (mergeOverwrite (deepCopy $csc.spec.container.resources) .) }}
+{{- end }}
+{{- if include "provider-kserve.isOpenShift" . }}
+{{- /* The assigned user has no home directory, and Hugging Face downloads cache under $HOME. */}}
+{{- $_ := set $csc.spec.container "env" (list (dict "name" "HOME" "value" "/tmp")) }}
 {{- end }}
 {{ toYaml $csc }}
 {{- end }}

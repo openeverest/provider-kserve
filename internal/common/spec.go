@@ -54,6 +54,7 @@ const (
 	aiGatewayAuthAllowInsecureHTTPEnvVar = "AI_GATEWAY_AUTH_ALLOW_INSECURE_HTTP"
 
 	storageInitializerResourcesEnvVar = "STORAGE_INITIALIZER_RESOURCES"
+	storageInitializerHomeEnvVar      = "STORAGE_INITIALIZER_HOME"
 
 	// kserveNamespaceEnvVar names KServe's system namespace, where the chart
 	// renders the shared LLMInferenceServiceConfig presets. KServe resolves a
@@ -139,6 +140,13 @@ func AIGatewayAuthEnabled() bool {
 // plain HTTP listener (local development only).
 func AIGatewayAuthAllowInsecureHTTP() bool {
 	return os.Getenv(aiGatewayAuthAllowInsecureHTTPEnvVar) == "true"
+}
+
+// StorageInitializerHome returns the home directory for model downloads, or ""
+// to keep the image's own. The chart sets it on OpenShift, whose assigned users
+// have no writable home.
+func StorageInitializerHome() string {
+	return os.Getenv(storageInitializerHomeEnvVar)
 }
 
 // StorageInitializerResources returns the chart-configured resources for

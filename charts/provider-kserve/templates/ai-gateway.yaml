@@ -15,6 +15,11 @@ spec:
     kubernetes:
       envoyService:
         type: {{ .Values.aiGateway.gatewayService.type }}
+      {{- if include "provider-kserve.isOpenShift" . }}
+      # A fixed name, so openshift-scc.yaml can bind it.
+      envoyServiceAccount:
+        name: {{ include "provider-kserve.aiGatewayName" . }}
+      {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass

@@ -94,6 +94,10 @@ spec:
               value: {{ .Values.predictorModels | toJson | quote }}
             - name: STORAGE_INITIALIZER_RESOURCES
               value: {{ .Values.storageInitializer.resources | toJson | quote }}
+            {{- if include "provider-kserve.isOpenShift" . }}
+            - name: STORAGE_INITIALIZER_HOME
+              value: /tmp
+            {{- end }}
             # KServe's system namespace: the chart renders the shared
             # LLMInferenceServiceConfig presets into the release namespace.
             - name: KSERVE_NAMESPACE
