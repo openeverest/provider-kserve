@@ -1143,6 +1143,17 @@ func (p *Provider) statusLLM(c *controller.Context) (controller.Status, error) {
 		var topo llm.LlmTopologyParameters
 		c.TryDecodeTopologyParameters(&topo)
 
+		notScaling, err := autoscalingProblem(c, params, topo)
+		if err != nil {
+			return controller.Status{}, err
+		}
+		serving := func(status controller.Status) controller.Status {
+			if notScaling != "" {
+				status = status.WithProblem("AutoscalingInactive", notScaling)
+			}
+			return report(status)
+		}
+
 		// When the AI Gateway is enabled, connection details come from the
 		// Gateway's external address rather than the direct workload URL.
 		if topo.UsesAIGateway() {
@@ -1156,7 +1167,7 @@ func (p *Provider) statusLLM(c *controller.Context) (controller.Status, error) {
 			if waiting != "" {
 				return report(controller.Progressing(waiting)), nil
 			}
-			return report(controller.ReadyWithConnectionDetails(details)), nil
+			return serving(controller.ReadyWithConnectionDetails(details)), nil
 		}
 
 		// Otherwise surface connection details from the external Service or
@@ -1166,9 +1177,9 @@ func (p *Provider) statusLLM(c *controller.Context) (controller.Status, error) {
 			return report(controller.Progressing(err.Error())), nil
 		}
 		if details != nil {
-			return report(controller.ReadyWithConnectionDetails(*details)), nil
+			return serving(controller.ReadyWithConnectionDetails(*details)), nil
 		}
-		return report(controller.Ready()), nil
+		return serving(controller.Ready()), nil
 	}
 
 	return report(controller.Progressing(conditionMessage(ready, "LLMInferenceService is being created"))), nil

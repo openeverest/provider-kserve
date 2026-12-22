@@ -3,6 +3,7 @@ package provider
 import (
 	"fmt"
 
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	policyv1 "k8s.io/api/policy/v1"
@@ -39,6 +40,7 @@ func New() *Provider {
 		controller.WatchOwned(&corev1.Service{}),
 		controller.WatchOwned(&policyv1.PodDisruptionBudget{}),
 		controller.WatchOwned(&networkingv1.NetworkPolicy{}),
+		controller.WatchExternal(&autoscalingv2.HorizontalPodAutoscaler{}, handler.EnqueueRequestsFromMapFunc(instanceForHPA)),
 		controller.WatchExternal(&corev1.Secret{},
 			handler.EnqueueRequestsFromMapFunc(p.enqueueCredentialInstances())),
 		controller.WatchExternal(&corev1.ServiceAccount{},
@@ -59,6 +61,7 @@ func New() *Provider {
 	p.BaseProvider = controller.BaseProvider{
 		ProviderName: common.ProviderName,
 		SchemeFuncs: []func(*runtime.Scheme) error{
+			autoscalingv2.AddToScheme,
 			policyv1.AddToScheme,
 			networkingv1.AddToScheme,
 			kservev1alpha2.AddToScheme,

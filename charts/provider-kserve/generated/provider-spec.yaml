@@ -2323,7 +2323,7 @@ spec:
                 scalingActuator:
                   fieldParams:
                     displayEmpty: true
-                    helperText: KEDA (default) queries Prometheus directly; HPA needs a Prometheus Adapter.
+                    helperText: KEDA (default) queries Prometheus directly; HPA needs a Prometheus Adapter. Both need the llm-d Workload Variant Autoscaler in the cluster.
                     label: Autoscaling actuator
                     options:
                       - label: KEDA
