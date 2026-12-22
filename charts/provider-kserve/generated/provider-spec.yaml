@@ -1382,12 +1382,18 @@ spec:
                     More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
                   type: object
               type: object
+            requestTimeoutSeconds:
+              description: |-
+                RequestTimeoutSeconds is the longest one request through the Envoy AI
+                Gateway may take, from the request to the last byte of the response,
+                streamed chunks included. Defaults to 3600 (one hour); at most 86400.
+              format: int32
+              type: integer
             tokenLimitPerHour:
               description: |-
                 TokenLimitPerHour is the per-API-key token quota for this model. It is used
                 only when the Envoy AI Gateway is selected and the provider has a
-                Redis-compatible rate-limit backend configured. Zero/unset uses the
-                default limit.
+                Redis-compatible rate-limit backend configured. Unset means no limit.
               format: int32
               type: integer
             tracingEndpoint:
@@ -1531,11 +1537,18 @@ spec:
                   description: Mode is open (backward compatible) or gatewayOnly.
                   type: string
               type: object
+            requestTimeoutSeconds:
+              description: |-
+                RequestTimeoutSeconds is the longest one request through the Envoy AI
+                Gateway may take, from the request to the last byte of the response,
+                streamed chunks included. Defaults to 3600 (one hour); at most 86400.
+              format: int32
+              type: integer
             tokenLimitPerHour:
               description: |-
                 TokenLimitPerHour is the per-API-key token quota for this model through
                 the Envoy AI Gateway. Used only with a Redis-compatible rate-limit
-                backend; unset uses the provider default.
+                backend; unset means no limit.
               format: int32
               type: integer
           type: object
@@ -2176,9 +2189,22 @@ spec:
                 celExpressions:
                   - celExpr: '!has(spec.topology.parameters.networkPolicy) || spec.topology.parameters.networkPolicy.mode != "gatewayOnly" || spec.topology.parameters.externalAccess == "EnvoyAIGateway"'
                     message: Gateway only requires External access = Envoy AI Gateway
+            requestTimeoutSeconds:
+              fieldParams:
+                helperText: Only with Envoy AI Gateway. Longest time one response may take, streaming included. Leave empty for the default (3600, one hour).
+                label: Request timeout (seconds)
+                placeholder: "3600"
+              path: spec.topology.parameters.requestTimeoutSeconds
+              uiType: number
+              validation:
+                celExpressions:
+                  - celExpr: '!has(spec.topology.parameters.requestTimeoutSeconds) || spec.topology.parameters.externalAccess == "EnvoyAIGateway"'
+                    message: Request timeout requires External access = Envoy AI Gateway
+                max: 86400
+                min: 1
             tokenLimitPerHour:
               fieldParams:
-                helperText: Only with Envoy AI Gateway. Leave empty for the default (1000) when a Redis/Valkey rate-limit backend is configured.
+                helperText: Only with Envoy AI Gateway and a Redis/Valkey rate-limit backend. Leave empty for no limit.
                 label: Tokens per User per Hour
               path: spec.topology.parameters.tokenLimitPerHour
               uiType: number
@@ -2190,6 +2216,7 @@ spec:
           componentsOrder:
             - externalAccess
             - networkPolicyMode
+            - requestTimeoutSeconds
             - tokenLimitPerHour
           description: 'Configure how clients reach the model. Pick one external access path: a per-instance Service (ClusterIP / LoadBalancer / NodePort), or the shared Envoy AI Gateway (API key per model, token metering and optional per-key quotas).'
           label: Routing
@@ -2814,9 +2841,22 @@ spec:
                 celExpressions:
                   - celExpr: '!has(spec.topology.parameters.networkPolicy) || spec.topology.parameters.networkPolicy.mode != "gatewayOnly" || spec.topology.parameters.externalAccess == "EnvoyAIGateway"'
                     message: Gateway only requires External access = Envoy AI Gateway
+            requestTimeoutSeconds:
+              fieldParams:
+                helperText: Only with Envoy AI Gateway. Longest time one response may take, streaming included. Leave empty for the default (3600, one hour).
+                label: Request timeout (seconds)
+                placeholder: "3600"
+              path: spec.topology.parameters.requestTimeoutSeconds
+              uiType: number
+              validation:
+                celExpressions:
+                  - celExpr: '!has(spec.topology.parameters.requestTimeoutSeconds) || spec.topology.parameters.externalAccess == "EnvoyAIGateway"'
+                    message: Request timeout requires External access = Envoy AI Gateway
+                max: 86400
+                min: 1
             tokenLimitPerHour:
               fieldParams:
-                helperText: Only with Envoy AI Gateway. Leave empty for the default (1000) when a Redis/Valkey rate-limit backend is configured.
+                helperText: Only with Envoy AI Gateway and a Redis/Valkey rate-limit backend. Leave empty for no limit.
                 label: Tokens per User per Hour
               path: spec.topology.parameters.tokenLimitPerHour
               uiType: number
@@ -2828,6 +2868,7 @@ spec:
           componentsOrder:
             - externalAccess
             - networkPolicyMode
+            - requestTimeoutSeconds
             - tokenLimitPerHour
           description: How clients reach the model. ClusterIP stays in-cluster; LoadBalancer and NodePort create a Service in front of the predictor pods; Envoy AI Gateway publishes an embedding model or a custom container that serves the OpenAI or TypeSafe API on the shared Gateway, with an API key.
           label: Routing

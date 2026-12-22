@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 
 NS = os.environ["NAMESPACE"]
-QUOTA, OPEN = "gw-quota", "gw-open"
+QUOTA, OPEN, SLOW = "gw-quota", "gw-open", "gw-slow"
 GATEWAY = os.environ.get("AI_GATEWAY_NAME", "provider-kserve-ai-gateway")
 
 
@@ -142,6 +142,20 @@ class Gateway:
         except urllib.error.HTTPError as err:
             return err.code, err.read().decode()
 
+    def stream(self, model, key):
+        """Stream one completion; return (seconds, whether it ended with [DONE])."""
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/v1/chat/completions",
+            data=json.dumps({
+                "model": model, "stream": True,
+                "messages": [{"role": "user", "content": "hello there friend"}],
+            }).encode(),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+        start = time.monotonic()
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            body = resp.read().decode()
+        return time.monotonic() - start, body.rstrip().endswith("data: [DONE]")
+
     def expect(self, model, key, status, attempts=60):
         def check():
             got, body = self.chat(model, key)
@@ -178,6 +192,12 @@ def main():
         gw.expect(OPEN, "not-a-key", 401, attempts=5)
         gw.expect(QUOTA, open_["password"], 403, attempts=5)
         print("auth: missing/invalid key 401, other model's key 403")
+
+        # Long generations: a stream must outlive the 60s Envoy AI Gateway default.
+        seconds, done = gw.stream(SLOW, connection(SLOW)["password"])
+        if seconds <= 60 or not done:
+            raise AssertionError(f"{SLOW}: stream took {seconds:.0f}s, complete={done}")
+        print(f"streaming: {seconds:.0f}s response completed")
 
         # Bring-your-own keys: consumers are independent and model-scoped.
         alpha_id = "k_e2ealphaconsumer"

@@ -19,3 +19,14 @@ status:
     - status: "True"
   (conditions[?type == 'ConnectionDetailsReady']):
     - status: "True"
+---
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: gw-slow
+status:
+  phase: Provisioned
+  (conditions[?type == 'Ready']):
+    - status: "True"
+  (conditions[?type == 'ConnectionDetailsReady']):
+    - status: "True"

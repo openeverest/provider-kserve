@@ -11,8 +11,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	knativekmeta "knative.dev/pkg/kmeta"
 
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 	"github.com/openeverest/openeverest/v2/contract"
+	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/internal/common"
@@ -96,7 +96,7 @@ func buildNetworkPolicy(
 			PodSelector: &metav1.LabelSelector{
 				MatchLabels: map[string]string{
 					controller.InstanceLabel: c.Name(),
-					contract.ProviderLabel: common.ProviderName,
+					contract.ProviderLabel:   common.ProviderName,
 				},
 			},
 		}},
@@ -114,6 +114,17 @@ func buildNetworkPolicy(
 			}},
 			port,
 		))
+	}
+	if namespaces := common.MonitoringNamespaces(); len(namespaces) > 0 {
+		rules = append(rules, networkingv1.NetworkPolicyIngressRule{
+			From: []networkingv1.NetworkPolicyPeer{{
+				NamespaceSelector: &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
+					Key:      "kubernetes.io/metadata.name",
+					Operator: metav1.LabelSelectorOpIn,
+					Values:   namespaces,
+				}}},
+			}},
+		})
 	}
 	for _, peer := range spec.AllowedPeers {
 		rules = append(rules, networkingv1.NetworkPolicyIngressRule{

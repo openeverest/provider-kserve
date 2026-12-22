@@ -218,8 +218,9 @@ Envoy Gateway reads this setting only at startup, so restart it after the
 kubectl -n provider-kserve rollout restart deployment/envoy-gateway
 ```
 
-It then starts an `envoy-ratelimit` Deployment and the provider creates a
-token-limit policy per model. Quotas count real
+It then starts an `envoy-ratelimit` Deployment. The provider creates a
+token-limit policy for each model whose Instance sets `tokenLimitPerHour`;
+other models have no limit. Quotas count real
 tokens per API key and model; exhausted quotas return HTTP 429. Use a durable,
 highly available Redis/Valkey in production: counters are lost if it restarts.
 
@@ -256,7 +257,7 @@ spec:
     type: llm
     parameters:
       externalAccess: EnvoyAIGateway
-      tokenLimitPerHour: 3000      # enforced only with step 6
+      tokenLimitPerHour: 100000    # optional; enforced only with step 6
   components:
     llmEngine:
       type: vllm
@@ -315,6 +316,7 @@ Anthropic-style clients can send the key in `x-api-key` instead.
 | 403 | valid key, but for a different model (or an unknown model) |
 | 404 on port 80 | plain HTTP is not served; use `https://` |
 | 429 | token quota for this key and model is used up |
+| 504, or a stream that stops early | the response took longer than `requestTimeoutSeconds` (default 3600) |
 
 ## 10. Operations
 

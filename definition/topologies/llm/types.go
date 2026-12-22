@@ -9,6 +9,7 @@ package llm
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -49,9 +50,13 @@ type LlmTopologyParameters struct {
 
 	// TokenLimitPerHour is the per-API-key token quota for this model. It is used
 	// only when the Envoy AI Gateway is selected and the provider has a
-	// Redis-compatible rate-limit backend configured. Zero/unset uses the
-	// default limit.
+	// Redis-compatible rate-limit backend configured. Unset means no limit.
 	TokenLimitPerHour *int32 `json:"tokenLimitPerHour,omitempty"`
+
+	// RequestTimeoutSeconds is the longest one request through the Envoy AI
+	// Gateway may take, from the request to the last byte of the response,
+	// streamed chunks included. Defaults to 3600 (one hour); at most 86400.
+	RequestTimeoutSeconds *int32 `json:"requestTimeoutSeconds,omitempty"`
 
 	// EnablePrefill turns on disaggregated serving by creating a separate
 	// prefill deployment in addition to the decode workload (llm-d pattern).
@@ -143,126 +148,46 @@ func (t LlmTopologyParameters) ResolvedServiceType() corev1.ServiceType {
 	}
 }
 
-// UnmarshalJSON accepts JSON booleans and "true"/"false" strings for flag
-// fields: Instances created before the UI rendered flags as toggles store
-// strings.
+// boolFlags are the parameters that Instances created before the UI rendered
+// flags as toggles store as strings.
+var boolFlags = []string{
+	"enableGatewayRouting", "enableAIGateway", "enablePrefill", "enableMetrics", "enableTracing",
+}
+
+// UnmarshalJSON accepts JSON booleans and "true"/"false" strings for flags.
+// Everything else decodes from the struct tags.
 func (t *LlmTopologyParameters) UnmarshalJSON(data []byte) error {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-	if v, ok := raw["externalAccess"]; ok && string(v) != "null" {
-		if err := json.Unmarshal(v, &t.ExternalAccess); err != nil {
-			return fmt.Errorf("externalAccess: %w", err)
+	for _, key := range boolFlags {
+		v, ok := raw[key]
+		if !ok || string(v) == "null" {
+			continue
 		}
-		if v, ok := raw["networkPolicy"]; ok && string(v) != "null" {
-			if err := json.Unmarshal(v, &t.NetworkPolicy); err != nil {
-				return fmt.Errorf("networkPolicy: %w", err)
-			}
+		b, err := parseBoolFlag(v)
+		if err != nil {
+			return fmt.Errorf("%s: %w", key, err)
 		}
+		raw[key] = json.RawMessage(strconv.FormatBool(b))
 	}
-	if v, ok := raw["tokenLimitPerHour"]; ok && string(v) != "null" {
-		var n int32
-		if err := json.Unmarshal(v, &n); err != nil {
-			return fmt.Errorf("tokenLimitPerHour: %w", err)
-		}
-		t.TokenLimitPerHour = &n
-	}
-	if v, ok := raw["prefillReplicas"]; ok && string(v) != "null" {
-		var n int32
-		if err := json.Unmarshal(v, &n); err != nil {
-			return fmt.Errorf("prefillReplicas: %w", err)
-		}
-		t.PrefillReplicas = &n
-	}
-	if v, ok := raw["prefillMinReplicas"]; ok && string(v) != "null" {
-		var n int32
-		if err := json.Unmarshal(v, &n); err != nil {
-			return fmt.Errorf("prefillMinReplicas: %w", err)
-		}
-		t.PrefillMinReplicas = &n
-	}
-	if v, ok := raw["prefillMaxReplicas"]; ok && string(v) != "null" {
-		var n int32
-		if err := json.Unmarshal(v, &n); err != nil {
-			return fmt.Errorf("prefillMaxReplicas: %w", err)
-		}
-		t.PrefillMaxReplicas = &n
-	}
-	if v, ok := raw["prefillScalingActuator"]; ok && string(v) != "null" {
-		if err := json.Unmarshal(v, &t.PrefillScalingActuator); err != nil {
-			return fmt.Errorf("prefillScalingActuator: %w", err)
-		}
-	}
-	if v, ok := raw["prefillPipelineParallelSize"]; ok && string(v) != "null" {
-		var n int32
-		if err := json.Unmarshal(v, &n); err != nil {
-			return fmt.Errorf("prefillPipelineParallelSize: %w", err)
-		}
-		t.PrefillPipelineParallelSize = &n
-	}
-	if v, ok := raw["prefillWorkerCount"]; ok && string(v) != "null" {
-		var n int32
-		if err := json.Unmarshal(v, &n); err != nil {
-			return fmt.Errorf("prefillWorkerCount: %w", err)
-		}
-		t.PrefillWorkerCount = &n
-	}
-	if v, ok := raw["prefillWorkerResources"]; ok && string(v) != "null" {
-		var res corev1.ResourceRequirements
-		if err := json.Unmarshal(v, &res); err != nil {
-			return fmt.Errorf("prefillWorkerResources: %w", err)
-		}
-		t.PrefillWorkerResources = &res
-	}
-	if v, ok := raw["tracingEndpoint"]; ok && string(v) != "null" {
-		if err := json.Unmarshal(v, &t.TracingEndpoint); err != nil {
-			return fmt.Errorf("tracingEndpoint: %w", err)
-		}
-	}
-	var err error
-	if t.EnableGatewayRouting, err = unmarshalBoolFlag(raw, "enableGatewayRouting"); err != nil {
-		return err
-	}
-	if t.EnableAIGateway, err = unmarshalBoolFlag(raw, "enableAIGateway"); err != nil {
-		return err
-	}
-	if t.EnablePrefill, err = unmarshalBoolFlag(raw, "enablePrefill"); err != nil {
-		return err
-	}
-	if t.EnableMetrics, err = unmarshalOptionalBoolFlag(raw, "enableMetrics"); err != nil {
-		return err
-	}
-	if t.EnableTracing, err = unmarshalBoolFlag(raw, "enableTracing"); err != nil {
-		return err
-	}
-	return nil
-}
-
-func unmarshalOptionalBoolFlag(raw map[string]json.RawMessage, key string) (*bool, error) {
-	v, ok := raw[key]
-	if !ok || string(v) == "null" {
-		return nil, nil
-	}
-	b, err := unmarshalBoolFlag(raw, key)
+	normalized, err := json.Marshal(raw)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return &b, nil
+	type plain LlmTopologyParameters
+	return json.Unmarshal(normalized, (*plain)(t))
 }
 
-func unmarshalBoolFlag(raw map[string]json.RawMessage, key string) (bool, error) {
-	v, ok := raw[key]
-	if !ok || string(v) == "null" {
-		return false, nil
-	}
+func parseBoolFlag(v json.RawMessage) (bool, error) {
 	var b bool
 	if err := json.Unmarshal(v, &b); err == nil {
 		return b, nil
 	}
 	var s string
 	if err := json.Unmarshal(v, &s); err != nil {
-		return false, fmt.Errorf("%s: %w", key, err)
+		return false, err
 	}
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "true", "1", "enabled", "yes":
@@ -270,6 +195,6 @@ func unmarshalBoolFlag(raw map[string]json.RawMessage, key string) (bool, error)
 	case "false", "0", "disabled", "no", "":
 		return false, nil
 	default:
-		return false, fmt.Errorf("%s: invalid boolean value %q", key, s)
+		return false, fmt.Errorf("invalid boolean value %q", s)
 	}
 }

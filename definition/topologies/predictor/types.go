@@ -40,8 +40,13 @@ type PredictorTopologyParameters struct {
 
 	// TokenLimitPerHour is the per-API-key token quota for this model through
 	// the Envoy AI Gateway. Used only with a Redis-compatible rate-limit
-	// backend; unset uses the provider default.
+	// backend; unset means no limit.
 	TokenLimitPerHour *int32 `json:"tokenLimitPerHour,omitempty"`
+
+	// RequestTimeoutSeconds is the longest one request through the Envoy AI
+	// Gateway may take, from the request to the last byte of the response,
+	// streamed chunks included. Defaults to 3600 (one hour); at most 86400.
+	RequestTimeoutSeconds *int32 `json:"requestTimeoutSeconds,omitempty"`
 
 	// EnableMetrics publishes the model server's metrics endpoint in
 	// status.monitoring.sources. Unset means enabled, as for the llm topology;

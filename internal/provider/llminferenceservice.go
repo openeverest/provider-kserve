@@ -131,14 +131,7 @@ func validateLLM(in *corev1alpha1.Instance) field.ErrorList {
 	if topo.UsesAIGateway() {
 		errs = append(errs, validateAIGatewayChart(accessPath, topo.ExternalAccess)...)
 	}
-	if limit := topo.TokenLimitPerHour; limit != nil {
-		switch {
-		case !topo.UsesAIGateway():
-			errs = append(errs, field.Forbidden(topologyParametersPath.Child("tokenLimitPerHour"), "requires externalAccess EnvoyAIGateway"))
-		case *limit < 1:
-			errs = append(errs, field.Invalid(topologyParametersPath.Child("tokenLimitPerHour"), *limit, "must be greater than zero"))
-		}
-	}
+	errs = append(errs, validateGatewayLimits(topo.UsesAIGateway(), topo.TokenLimitPerHour, topo.RequestTimeoutSeconds)...)
 	decode := decodeScaling(params)
 	errs = append(errs, validateWorkloadScaling(
 		decode,
@@ -987,7 +980,7 @@ func (p *Provider) syncLLM(c *controller.Context) error {
 		comp := c.Instance().Spec.Components[common.ComponentLlmEngine]
 		var params components.VllmCustomSpec
 		c.TryDecodeComponentParameters(comp, &params)
-		return syncAIGateway(c, servedModelName(c.Name(), params.ModelName), topo.TokenLimitPerHour, inferencePoolBackendRef(c.Name()))
+		return syncAIGateway(c, servedModelName(c.Name(), params.ModelName), topo.TokenLimitPerHour, topo.RequestTimeoutSeconds, inferencePoolBackendRef(c.Name()))
 	}
 
 	// AI Gateway not enabled — clean up any leftover AI Gateway resources.

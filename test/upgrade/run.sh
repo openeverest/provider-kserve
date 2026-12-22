@@ -3,7 +3,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-baseline_version="${UPGRADE_BASELINE_VERSION:-0.6.0}"
+baseline_version="${UPGRADE_BASELINE_VERSION:-0.7.0}"
 candidate_chart="${UPGRADE_CANDIDATE_CHART:-$root/charts/provider-kserve}"
 candidate_image_repository="${UPGRADE_IMAGE_REPOSITORY:?set UPGRADE_IMAGE_REPOSITORY}"
 candidate_image_tag="${UPGRADE_IMAGE_TAG:?set UPGRADE_IMAGE_TAG}"

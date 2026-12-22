@@ -250,14 +250,7 @@ func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
 	}
 	errs = append(errs, validateNetworkPolicy(topo.NetworkPolicy, topo.UsesAIGateway(),
 		topologyParametersPath.Child("networkPolicy"))...)
-	if limit := topo.TokenLimitPerHour; limit != nil {
-		switch {
-		case !topo.UsesAIGateway():
-			errs = append(errs, field.Forbidden(topologyParametersPath.Child("tokenLimitPerHour"), "requires externalAccess EnvoyAIGateway"))
-		case *limit < 1:
-			errs = append(errs, field.Invalid(topologyParametersPath.Child("tokenLimitPerHour"), *limit, "must be greater than zero"))
-		}
-	}
+	errs = append(errs, validateGatewayLimits(topo.UsesAIGateway(), topo.TokenLimitPerHour, topo.RequestTimeoutSeconds)...)
 	errs = append(errs, validatePredictorMetadata(in, params, paramsPath)...)
 	errs = append(errs, validateDisruptionBudget(params.DisruptionBudget,
 		desiredPredictorPodsForSpec(comp, params), paramsPath.Child("disruptionBudget"))...)
@@ -839,7 +832,7 @@ func syncPredictorAIGateway(c *controller.Context, topo predictor.PredictorTopol
 	} else if err := deleteAIGatewayObject(c, backendSecurityPolicyGVK, aiGatewayRouteSuffix); err != nil {
 		return err
 	}
-	return syncAIGateway(c, c.Name(), topo.TokenLimitPerHour, predictorAIBackendRef(aiBackend.GetName(), c.Name(), params), backends...)
+	return syncAIGateway(c, c.Name(), topo.TokenLimitPerHour, topo.RequestTimeoutSeconds, predictorAIBackendRef(aiBackend.GetName(), c.Name(), params), backends...)
 }
 
 // predictorAIBackendRef routes to the AIServiceBackend. Clients send the

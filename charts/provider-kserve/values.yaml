@@ -672,6 +672,10 @@ aiGateway:
   # reads whole bodies (model name, token usage), so this caps prompt and
   # completion size and embedding batch size.
   bufferLimit: 50Mi
+  # -- Namespaces your metrics scrapers (Prometheus, VMAgent) run in. Instances
+  # with `networkPolicy.mode: gatewayOnly` still accept traffic from them.
+  monitoringNamespaces:
+    - monitoring
   auth:
     # -- Require an API key on every request through the shared Gateway. Each
     # llm Instance gets a generated key in its connection details (password).
