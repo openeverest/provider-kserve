@@ -1,10 +1,15 @@
 package provider
 
 import (
+	"strings"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/openeverest/openeverest/v2/contract"
 
@@ -122,7 +127,7 @@ func TestRoutingConfigRefs(t *testing.T) {
 func TestBuildAIGatewayRoute(t *testing.T) {
 	t.Parallel()
 
-	route := buildAIGatewayRoute("chat", "models", "llama", "shared", "gateway-system", inferencePoolBackendRef("chat"))
+	route := buildAIGatewayRoute("chat", "models", "llama", "shared", "gateway-system", nil, inferencePoolBackendRef("chat"))
 	if route.GetName() != "chat-ai-gateway" {
 		t.Fatalf("route name = %q, want chat-ai-gateway", route.GetName())
 	}
@@ -160,7 +165,7 @@ func TestBuildAIGatewayRoute(t *testing.T) {
 func TestSetInstanceObjectLabels(t *testing.T) {
 	t.Parallel()
 
-	route := buildAIGatewayRoute("llama", "ns", "llama", "shared", "gateway-system", inferencePoolBackendRef("llama"))
+	route := buildAIGatewayRoute("llama", "ns", "llama", "shared", "gateway-system", nil, inferencePoolBackendRef("llama"))
 	setInstanceObjectLabels(keyContext(t, nil), route)
 
 	labels := route.GetLabels()
@@ -175,7 +180,7 @@ func TestBuildTokenRateLimitPolicy(t *testing.T) {
 	t.Parallel()
 
 	limit := int32(2500)
-	policy := buildTokenRateLimitPolicy("chat", "models", "llama", &limit)
+	policy := buildTokenRateLimitPolicy("chat", "models", "llama", limit)
 
 	rules, found, err := unstructured.NestedSlice(
 		policy.Object,
@@ -212,7 +217,7 @@ func TestTokenRateLimitBucketsByKeyWhenAuthEnabled(t *testing.T) {
 			t.Setenv("AI_GATEWAY_ENABLED", "true")
 			t.Setenv("AI_GATEWAY_AUTH_ENABLED", tt.authEnabled)
 
-			policy := buildTokenRateLimitPolicy("chat", "models", "llama", nil)
+			policy := buildTokenRateLimitPolicy("chat", "models", "llama", 1000)
 			rules, _, _ := unstructured.NestedSlice(policy.Object, "spec", "rateLimit", "global", "rules")
 			selectors := rules[0].(map[string]any)["clientSelectors"].([]any)
 			headers := selectors[0].(map[string]any)["headers"].([]any)
@@ -256,5 +261,70 @@ func TestGatewayConnectionDetailsUsesGatewayAddressWithoutConfiguredHostname(t *
 	details := gatewayConnectionDetails("gateway.example.com", openAIBasePath)
 	if details.Host != "gateway.example.com" || details.URI != "http://gateway.example.com/v1" {
 		t.Fatalf("connection details = %#v", details)
+	}
+}
+
+func TestAIGatewayRouteTimeout(t *testing.T) {
+	t.Parallel()
+
+	for want, seconds := range map[string]*int32{"3600s": nil, "7200s": ptr.To(int32(7200))} {
+		route := buildAIGatewayRoute("chat", "models", "llama", "shared", "gateway-system", seconds, inferencePoolBackendRef("chat"))
+		rules, _, _ := unstructured.NestedSlice(route.Object, "spec", "rules")
+		if got := rules[0].(map[string]any)["timeouts"].(map[string]any)["request"]; got != want {
+			t.Errorf("request timeout = %v, want %s", got, want)
+		}
+	}
+}
+
+func TestValidateGatewayLimits(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name           string
+		gateway        bool
+		limit, timeout *int32
+		wantErr        string
+	}{
+		{name: "unset without the gateway"},
+		{name: "in range", gateway: true, limit: ptr.To(int32(1)), timeout: ptr.To(maxRequestTimeoutSeconds)},
+		{name: "zero limit", gateway: true, limit: ptr.To(int32(0)), wantErr: "tokenLimitPerHour"},
+		{name: "zero timeout", gateway: true, timeout: ptr.To(int32(0)), wantErr: "requestTimeoutSeconds"},
+		{name: "timeout too long for a Gateway API duration", gateway: true, timeout: ptr.To(maxRequestTimeoutSeconds + 1), wantErr: "requestTimeoutSeconds"},
+		{name: "timeout without the gateway", timeout: ptr.To(int32(60)), wantErr: "requires externalAccess EnvoyAIGateway"},
+	}
+	for _, tc := range cases {
+		err := validateGatewayLimits(tc.gateway, tc.limit, tc.timeout).ToAggregate()
+		if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.wantErr)
+		}
+	}
+}
+
+// A model has no quota unless its Instance sets one, and clearing the limit
+// removes the policy.
+func TestSyncAIGatewayTokenLimit(t *testing.T) {
+	for key, value := range map[string]string{
+		"AI_GATEWAY_ENABLED": "true", "AI_GATEWAY_NAME": "gw", "AI_GATEWAY_NAMESPACE": "gw-ns",
+		"AI_GATEWAY_RATE_LIMIT_REDIS_URL": "redis:6379",
+	} {
+		t.Setenv(key, value)
+	}
+	mapper := meta.NewDefaultRESTMapper(nil)
+	mapper.Add(aiGatewayRouteGVK, meta.RESTScopeNamespace)
+	mapper.Add(backendTrafficPolicyGVK, meta.RESTScopeNamespace)
+	c := keyContext(t, fake.NewClientBuilder().WithScheme(testScheme(t)).WithRESTMapper(mapper).Build())
+
+	for _, limit := range []*int32{nil, ptr.To(int32(500)), nil} {
+		if err := syncAIGateway(c, "llama", limit, nil, inferencePoolBackendRef("llama")); err != nil {
+			t.Fatal(err)
+		}
+		policy := unstructuredObject(backendTrafficPolicyGVK)
+		err := c.Client().Get(t.Context(), client.ObjectKey{Namespace: "ns", Name: "llama-token-limit"}, policy)
+		if client.IgnoreNotFound(err) != nil {
+			t.Fatal(err)
+		}
+		if exists := err == nil; exists != (limit != nil) {
+			t.Fatalf("limit set = %t, policy exists = %t", limit != nil, exists)
+		}
 	}
 }

@@ -21,6 +21,3 @@ options:
       - arg: "--disable=traefik,metrics-server,servicelb"
         nodeFilters:
           - server:*
-      - arg: "--disable-network-policy"
-        nodeFilters:
-          - server:*

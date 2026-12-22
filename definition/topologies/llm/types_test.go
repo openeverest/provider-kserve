@@ -108,3 +108,26 @@ func TestUnmarshalPrefillWorkers(t *testing.T) {
 		t.Fatal("prefillWorkerResources unset")
 	}
 }
+
+// The security-relevant case: enableAIGateway is the legacy way to select the
+// gateway, and networkPolicy must not depend on externalAccess being set.
+func TestUnmarshalNetworkPolicyWithoutExternalAccess(t *testing.T) {
+	t.Parallel()
+
+	var p LlmTopologyParameters
+	if err := json.Unmarshal([]byte(`{"enableAIGateway":"true","networkPolicy":{"mode":"gatewayOnly"}}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	if !p.UsesAIGateway() || p.NetworkPolicy == nil || p.NetworkPolicy.Mode != "gatewayOnly" {
+		t.Fatalf("parameters = %+v, want gatewayOnly on the gateway", p)
+	}
+}
+
+func TestUnmarshalInvalidFlag(t *testing.T) {
+	t.Parallel()
+
+	var p LlmTopologyParameters
+	if err := json.Unmarshal([]byte(`{"enablePrefill":"maybe"}`), &p); err == nil {
+		t.Fatal("invalid flag accepted")
+	}
+}

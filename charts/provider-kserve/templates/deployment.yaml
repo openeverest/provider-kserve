@@ -72,6 +72,8 @@ spec:
               value: {{ ternary .Values.aiGateway.tls.hostname "" .Values.aiGateway.tls.enabled | quote }}
             - name: AI_GATEWAY_LISTENER_NAME
               value: {{ include "provider-kserve.aiGatewayListenerName" . | quote }}
+            - name: MONITORING_NAMESPACES
+              value: {{ join "," .Values.aiGateway.monitoringNamespaces | quote }}
             {{- $redis := dig "rateLimit" "backend" "redis" (dict) (index .Values "envoy-gateway").config.envoyGateway }}
             - name: AI_GATEWAY_RATE_LIMIT_REDIS_URL
               {{- if $redis.urlRef }}

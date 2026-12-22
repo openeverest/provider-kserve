@@ -4,10 +4,10 @@ metadata:
   name: ai-gateway
 spec:
   description: |
-    Expose two OpenAI-compatible simulator Instances through Envoy AI Gateway
+    Expose OpenAI-compatible simulator Instances through Envoy AI Gateway
     and prove routing, API-key auth, per-model access, independent consumers,
-    collision handling, lifecycle enforcement, key rotation, route self-healing,
-    and per-key token quotas through the real Gateway. Needs the stack installed
+    collision handling, lifecycle enforcement, long streams, key rotation, route
+    self-healing, and per-key token quotas through the real Gateway. Needs the stack installed
     with ENABLE_AI_GATEWAY=true (dev/Tiltfile).
   catch:
     - script:
@@ -49,8 +49,15 @@ spec:
                 kubectl -n "$NAMESPACE" run "$pod" --rm -i --restart=Never \
                   --image=curlimages/curl:8.17.0 --quiet -- \
                   --fail --silent --show-error --max-time 5 \
-                  "http://${service}:8000/health"
+                  "http://${service}/health"
               }
+
+              # Scrapers in the chart's aiGateway.monitoringNamespaces keep access.
+              kubectl get namespace monitoring >/dev/null 2>&1 || kubectl create namespace monitoring
+              kubectl -n monitoring run "metrics-probe-$NAMESPACE" --rm -i --restart=Never \
+                --image=curlimages/curl:8.17.0 --quiet -- \
+                --fail --silent --show-error --max-time 10 --retry 5 --retry-all-errors \
+                "http://gw-open-predictor.$NAMESPACE/metrics" | grep -q '^vllm:'
 
               if direct_probe direct-gateway-denied gw-open-predictor >/dev/null 2>&1; then
                 echo "unapproved direct model access succeeded" >&2
@@ -63,6 +70,19 @@ spec:
                 --for=delete --timeout=2m
               if kubectl -n "$NAMESPACE" get networkpolicy/gw-open-predictor-network >/dev/null 2>&1; then
                 echo "open mode retained the provider NetworkPolicy" >&2
+                exit 1
+              fi
+              # Positive control: without the policy the same request succeeds, so
+              # the denials around it come from the policy.
+              for attempt in $(seq 1 15); do
+                if direct_probe "direct-open-$attempt" gw-open-predictor >/dev/null 2>&1; then
+                  opened=true
+                  break
+                fi
+                sleep 2
+              done
+              if [ "${opened:-}" != true ]; then
+                echo "direct model access failed in open mode" >&2
                 exit 1
               fi
 

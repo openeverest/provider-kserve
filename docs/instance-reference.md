@@ -149,7 +149,9 @@ render a NetworkPolicy. `gatewayOnly` is a strict ingress primitive and requires
 each other, and only the configured Gateway namespace can reach the serving port.
 Direct traffic from an unrelated pod in the Instance namespace is denied.
 
-Add approved monitoring, controller, or client sources through
+Metrics scrapers in the namespaces listed in the chart value
+`aiGateway.monitoringNamespaces` (default `monitoring`) keep access. Approve any other
+source, such as a collector in the Instance's own namespace, through
 `networkPolicy.allowedPeers` as namespace/pod label selectors, for example:
 
 ```yaml
@@ -158,10 +160,10 @@ networkPolicy:
   allowedPeers:
     - namespaceSelector:
         matchLabels:
-          monitoring: "true"
+          kubernetes.io/metadata.name: team-a
       podSelector:
         matchLabels:
-          app.kubernetes.io/name: prometheus
+          app: batch-client
 ```
 
 Switching to `open` deletes the provider-owned policy. Gateway-only requires a
@@ -313,7 +315,8 @@ tolerations, topology spread constraints) is applied to the predictor pods.
 | Field | Type | Description |
 |---|---|---|
 | `externalAccess` | string | `ClusterIP` (default), `LoadBalancer`, `NodePort`, or `EnvoyAIGateway` (embedding models and custom containers with an `apiSchema`). Takes precedence over `predictor.service.serviceType`. |
-| `tokenLimitPerHour` | int32 | Per-API-key hourly token quota. Only valid with Envoy AI Gateway. Defaults to 1000 when a Redis/Valkey rate-limit backend is configured. |
+| `tokenLimitPerHour` | int32 | Per-API-key hourly token quota. Only valid with Envoy AI Gateway. Unset means no limit. Needs a Redis/Valkey rate-limit backend. |
+| `requestTimeoutSeconds` | int32 | Longest time one request through Envoy AI Gateway may take, including the whole streamed response. Defaults to 3600 (one hour), at most 86400. Only valid with Envoy AI Gateway. |
 | `enableMetrics` | bool | Publish the model server's metrics endpoint to monitoring. Defaults to enabled. |
 
 With `LoadBalancer` or `NodePort` the provider creates `<instance>-external` (port 80 → 8080)
@@ -360,7 +363,8 @@ an OpenAI-compatible `/openai/v1/embeddings` endpoint. See
 | `externalAccess` | string | Client access path: `ClusterIP`, `LoadBalancer`, `NodePort`, or `EnvoyAIGateway`. Takes precedence over `enableAIGateway` and `llmEngine.service.serviceType`. |
 | `enableGatewayRouting` | bool | Provision a Gateway API route plus Inference Gateway scheduler (Endpoint Picker) for prefix-cache aware routing. |
 | `enableAIGateway` | bool | Legacy alias for `externalAccess: EnvoyAIGateway` when `externalAccess` is unset. |
-| `tokenLimitPerHour` | int32 | Per-API-key, per-model hourly token quota. Only valid with Envoy AI Gateway. Defaults to 1000 when a Redis/Valkey rate-limit backend is configured. |
+| `tokenLimitPerHour` | int32 | Per-API-key, per-model hourly token quota. Only valid with Envoy AI Gateway. Unset means no limit. Needs a Redis/Valkey rate-limit backend. |
+| `requestTimeoutSeconds` | int32 | Longest time one request through Envoy AI Gateway may take, including the whole streamed response. Defaults to 3600 (one hour), at most 86400. Only valid with Envoy AI Gateway. |
 | `enablePrefill` | bool | Enable disaggregated serving with a separate prefill workload. |
 | `prefillReplicas` | int32 | Static replicas for the prefill workload (when `enablePrefill` is true). Ignored when prefill min/max are set. |
 | `prefillMinReplicas` | int32 | Prefill WVA floor (≥ 1). Enables `spec.prefill.scaling`. Requires `enablePrefill`. |
@@ -473,7 +477,8 @@ spec:
     type: llm
     parameters:
       externalAccess: EnvoyAIGateway
-      tokenLimitPerHour: 1000
+      tokenLimitPerHour: 100000      # optional
+      requestTimeoutSeconds: 3600    # optional; this is the default
 ```
 
 (`enableAIGateway: true` still works when `externalAccess` is unset.)

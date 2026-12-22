@@ -22,9 +22,15 @@ import (
 )
 
 const (
-	defaultTokenLimitPerHour int32 = 1000
-	aiGatewayRouteSuffix           = "-ai-gateway"
-	inferencePoolSuffix            = "-inference-pool"
+	// A request timeout covers the whole response, streamed chunks included, so
+	// the default leaves room for long generations. The maximum keeps the value
+	// within the five digits a Gateway API duration allows.
+	defaultRequestTimeoutSeconds int32 = 3600
+	maxRequestTimeoutSeconds     int32 = 86400
+
+	aiGatewayRouteSuffix = "-ai-gateway"
+	aiGatewayTokenLimit  = "-token-limit"
+	inferencePoolSuffix  = "-inference-pool"
 
 	aiGatewayModelHeader = "x-ai-eg-model"
 	// aiGatewayKeyIDHeader carries the authenticated key ID; the Gateway strips
@@ -66,8 +72,8 @@ var (
 
 // syncAIGateway registers the Instance on the shared AI Gateway: its API key,
 // any backend objects the route needs, the route to backendRef, and the token
-// rate limit.
-func syncAIGateway(c *controller.Context, modelName string, tokenLimit *int32, backendRef map[string]any, backends ...*unstructured.Unstructured) error {
+// rate limit when the Instance sets one.
+func syncAIGateway(c *controller.Context, modelName string, tokenLimit, requestTimeoutSeconds *int32, backendRef map[string]any, backends ...*unstructured.Unstructured) error {
 	if !common.AIGatewayEnabled() {
 		return fmt.Errorf("ai gateway is enabled for the instance but disabled in the provider chart")
 	}
@@ -92,17 +98,17 @@ func syncAIGateway(c *controller.Context, modelName string, tokenLimit *int32, b
 		}
 	}
 
-	route := buildAIGatewayRoute(c.Name(), c.Instance().Namespace, modelName, gatewayName, gatewayNamespace, backendRef)
+	route := buildAIGatewayRoute(c.Name(), c.Instance().Namespace, modelName, gatewayName, gatewayNamespace, requestTimeoutSeconds, backendRef)
 	setInstanceObjectLabels(c, route)
 	if err := common.Apply(c.Context(), c.Client(), c.Instance(), route); err != nil {
 		return fmt.Errorf("applying ai gateway route: %w", err)
 	}
 
-	if common.RateLimitRedisURL() == "" {
-		return deleteAIGatewayObject(c, backendTrafficPolicyGVK, "-token-limit")
+	if tokenLimit == nil || common.RateLimitRedisURL() == "" {
+		return deleteAIGatewayObject(c, backendTrafficPolicyGVK, aiGatewayTokenLimit)
 	}
 
-	policy := buildTokenRateLimitPolicy(c.Name(), c.Instance().Namespace, modelName, tokenLimit)
+	policy := buildTokenRateLimitPolicy(c.Name(), c.Instance().Namespace, modelName, *tokenLimit)
 	setInstanceObjectLabels(c, policy)
 	if err := common.Apply(c.Context(), c.Client(), c.Instance(), policy); err != nil {
 		return fmt.Errorf("applying ai gateway token rate limit: %w", err)
@@ -128,7 +134,32 @@ func cleanupAIGateway(c *controller.Context) error {
 	if err := deleteAIGatewayObject(c, aiGatewayRouteGVK, aiGatewayRouteSuffix); err != nil {
 		return err
 	}
-	return deleteAIGatewayObject(c, backendTrafficPolicyGVK, "-token-limit")
+	return deleteAIGatewayObject(c, backendTrafficPolicyGVK, aiGatewayTokenLimit)
+}
+
+// validateGatewayLimits checks the parameters that only take effect on the
+// Envoy AI Gateway.
+func validateGatewayLimits(usesGateway bool, tokenLimit, requestTimeoutSeconds *int32) field.ErrorList {
+	var errs field.ErrorList
+	if tokenLimit != nil {
+		path := topologyParametersPath.Child("tokenLimitPerHour")
+		switch {
+		case !usesGateway:
+			errs = append(errs, field.Forbidden(path, "requires externalAccess EnvoyAIGateway"))
+		case *tokenLimit < 1:
+			errs = append(errs, field.Invalid(path, *tokenLimit, "must be greater than zero"))
+		}
+	}
+	if requestTimeoutSeconds != nil {
+		path := topologyParametersPath.Child("requestTimeoutSeconds")
+		switch {
+		case !usesGateway:
+			errs = append(errs, field.Forbidden(path, "requires externalAccess EnvoyAIGateway"))
+		case *requestTimeoutSeconds < 1 || *requestTimeoutSeconds > maxRequestTimeoutSeconds:
+			errs = append(errs, field.Invalid(path, *requestTimeoutSeconds, fmt.Sprintf("must be between 1 and %d", maxRequestTimeoutSeconds)))
+		}
+	}
+	return errs
 }
 
 // validateAIGatewayChart checks the provider chart can serve externalAccess
@@ -320,6 +351,7 @@ func buildAIGatewayRoute(
 	modelName,
 	gatewayName,
 	gatewayNamespace string,
+	requestTimeoutSeconds *int32,
 	backendRef map[string]any,
 ) *unstructured.Unstructured {
 	name := knativekmeta.ChildName(instanceName, aiGatewayRouteSuffix)
@@ -350,7 +382,9 @@ func buildAIGatewayRoute(
 					}},
 				}},
 				"backendRefs": []any{backendRef},
-				"timeouts":    map[string]any{"request": "60s"},
+				"timeouts": map[string]any{
+					"request": fmt.Sprintf("%ds", ptrOrDefault(requestTimeoutSeconds, defaultRequestTimeoutSeconds)),
+				},
 			}},
 			"llmRequestCosts": []any{
 				map[string]any{"metadataKey": "llm_input_token", "type": "InputToken"},
@@ -367,13 +401,8 @@ func buildTokenRateLimitPolicy(
 	instanceName,
 	namespace,
 	modelName string,
-	configuredLimit *int32,
+	limit int32,
 ) *unstructured.Unstructured {
-	limit := defaultTokenLimitPerHour
-	if configuredLimit != nil {
-		limit = *configuredLimit
-	}
-
 	name := knativekmeta.ChildName(instanceName, aiGatewayRouteSuffix)
 	quotaBucketHeader := legacyUserIDHeader
 	if common.AIGatewayAuthEnabled() {
@@ -383,7 +412,7 @@ func buildTokenRateLimitPolicy(
 		"apiVersion": backendTrafficPolicyGVK.GroupVersion().String(),
 		"kind":       backendTrafficPolicyGVK.Kind,
 		"metadata": map[string]any{
-			"name":      knativekmeta.ChildName(instanceName, "-token-limit"),
+			"name":      knativekmeta.ChildName(instanceName, aiGatewayTokenLimit),
 			"namespace": namespace,
 		},
 		"spec": map[string]any{

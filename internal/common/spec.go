@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 )
@@ -46,6 +47,8 @@ const (
 	aiGatewayHostnameEnvVar  = "AI_GATEWAY_HOSTNAME"
 	aiGatewayListenerEnvVar  = "AI_GATEWAY_LISTENER_NAME"
 	rateLimitRedisURLEnvVar  = "AI_GATEWAY_RATE_LIMIT_REDIS_URL"
+
+	monitoringNamespacesEnvVar = "MONITORING_NAMESPACES"
 
 	aiGatewayAuthEnabledEnvVar           = "AI_GATEWAY_AUTH_ENABLED"
 	aiGatewayAuthAllowInsecureHTTPEnvVar = "AI_GATEWAY_AUTH_ALLOW_INSECURE_HTTP"
@@ -113,6 +116,12 @@ func AIGatewayHostname() string {
 // Empty means routes and policies attach to every listener.
 func AIGatewayListenerName() string {
 	return os.Getenv(aiGatewayListenerEnvVar)
+}
+
+// MonitoringNamespaces returns the namespaces whose pods may scrape models that
+// accept traffic only from the shared Gateway.
+func MonitoringNamespaces() []string {
+	return strings.FieldsFunc(os.Getenv(monitoringNamespacesEnvVar), func(r rune) bool { return r == ',' || r == ' ' })
 }
 
 // RateLimitRedisURL returns the Redis-compatible global rate-limit backend.

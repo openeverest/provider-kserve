@@ -76,6 +76,7 @@ func TestValidateNetworkPolicy(t *testing.T) {
 
 func TestReconcileNetworkPolicy(t *testing.T) {
 	t.Setenv("AI_GATEWAY_NAMESPACE", "envoy-gateway-system")
+	t.Setenv("MONITORING_NAMESPACES", "monitoring,observability")
 	cl := fake.NewClientBuilder().WithScheme(testScheme(t)).Build()
 	instance := llmContext(t, nil, components.VllmCustomSpec{}, llm.LlmTopologyParameters{}).Instance()
 	instance.UID = types.UID("uid-1")
@@ -90,13 +91,15 @@ func TestReconcileNetworkPolicy(t *testing.T) {
 		}, true, vllmServingPort)
 	require.NoError(t, err)
 	assert.Equal(t, c.PodLabels(common.ComponentLlmEngine), got.Spec.PodSelector.MatchLabels)
-	require.Len(t, got.Spec.Ingress, 3)
+	require.Len(t, got.Spec.Ingress, 4)
 	assert.Equal(t, map[string]string{"kubernetes.io/metadata.name": "envoy-gateway-system"},
 		got.Spec.Ingress[1].From[0].NamespaceSelector.MatchLabels)
 	require.Len(t, got.Spec.Ingress[1].Ports, 1)
 	assert.Equal(t, int32(vllmServingPort), got.Spec.Ingress[1].Ports[0].Port.IntVal)
+	assert.Equal(t, []string{"monitoring", "observability"},
+		got.Spec.Ingress[2].From[0].NamespaceSelector.MatchExpressions[0].Values)
 	assert.Equal(t, map[string]string{"monitoring": "true"},
-		got.Spec.Ingress[2].From[0].NamespaceSelector.MatchLabels)
+		got.Spec.Ingress[3].From[0].NamespaceSelector.MatchLabels)
 
 	key := types.NamespacedName{Namespace: "ns", Name: got.Name}
 	require.NoError(t, cl.Create(t.Context(), got))
