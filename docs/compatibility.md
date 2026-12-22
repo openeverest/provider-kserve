@@ -11,7 +11,7 @@ This document defines version compatibility. See [dependency ownership and insta
 
 | Component | Version or range | Status |
 |---|---|---|
-| provider-kserve | `0.7.x` | pre-alpha |
+| provider-kserve | `0.8.x` | pre-alpha |
 | OpenEverest | `v2.0.0-alpha.2` | exact provider pin |
 | provider-sdk | `v0.5.0` | exact provider pin |
 | KServe API module | `v0.21.0-rc1` | exact provider pin |
@@ -32,12 +32,13 @@ v0.21.0 exceeds the Go module size limit; its v1alpha2 API is identical to rc1.
 | cert-manager | `v1.16.2` | required externally by default; may be installed by the chart | Yes | CRDs are required for KServe admission webhook certificates. |
 | KServe InferenceService controllers | `v0.21.0` | provider-managed by default; may be managed externally | Yes | Reconciles predictor InferenceService resources. |
 | KServe LLMInferenceService controllers | `v0.21.0` | provider-managed by default; may be managed externally | Yes | Real CPU vLLM serving, OpenAI traffic, rollout/restart preservation, and workload failure status are covered by the main/release E2E suite. |
-| Gateway API | `v1.6` | required when AI Gateway is enabled; installed from the Envoy Gateway CRD chart in platform-managed flows | No | Required by Envoy Gateway v1.9 and the AI Gateway integration. |
-| Envoy Gateway | `v1.9.2` | optional and off by default; may be provider-managed or external | No | Required for the optional AI Gateway access path. |
-| Envoy AI Gateway CRDs | `v1.2.0` | optional and off by default; may be provider-managed or external | No | Provides the Agent Router/Envoy AI Gateway API group. |
-| Envoy AI Gateway | `v1.2.0` | optional and off by default; may be provider-managed or external | No | Provides shared model routing, auth, and token accounting. |
+| Gateway API | `v1.6` | required when AI Gateway is enabled; installed from the Envoy Gateway CRD chart in platform-managed flows | Yes | Required by Envoy Gateway v1.9 and the AI Gateway integration. |
+| Envoy Gateway | `v1.9.2` | optional and off by default; may be provider-managed or external | Yes | Required for the optional AI Gateway access path. |
+| Envoy AI Gateway CRDs | `v1.2.0` | optional and off by default; may be provider-managed or external | Yes | Provides the Agent Router/Envoy AI Gateway API group. |
+| Envoy AI Gateway | `v1.2.0` | optional and off by default; may be provider-managed or external | Yes | Provides shared model routing, auth, and token accounting. The E2E suite covers routing, API keys, token quotas, long streamed responses, and gateway-only isolation. |
 | LeaderWorkerSet | `0.8.0` | optional and off by default; may be provider-managed or external | No | Required for multi-node LLM worker groups. |
-| KEDA | `>=2.18 <3` | external; not installed by this chart | No | Required only when KServe WVA uses the keda actuator. Production E2E coverage is pending. |
+| llm-d Workload Variant Autoscaler | `v0.9.0` | external; not installed by this chart | No | Required for llm autoscaling: it decides the replica count. Checked by hand; not in the E2E suite. |
+| KEDA | `>=2.18 <3` | external; not installed by this chart | No | Required only when llm autoscaling uses the keda actuator. Checked by hand with KEDA 2.21; not in the E2E suite. |
 | Prometheus Adapter | `external, not pinned` | external; not installed by this chart | No | Required only when KServe WVA uses the HPA actuator with Prometheus metrics. |
 
 Supported describes an intended compatibility contract. Tested means the repository has repeatable coverage for that combination. Optional dependencies that are not marked tested may be supported by the upstream projects but are not production claims from this repository.
@@ -46,6 +47,7 @@ Supported describes an intended compatibility contract. Tested means the reposit
 
 | provider-kserve | OpenEverest | KServe | Kubernetes | Status |
 |---|---|---|---|---|
+| `0.8.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.36` | pre-alpha |
 | `0.7.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.36` | pre-alpha |
 | `0.6.x` | `2.0.0-alpha.1` | `v0.21.0` | `1.32-1.36` | pre-alpha |
 | `0.5.x` | `>=2.0.0-dev.4` | `v0.21.0` | `1.30-1.36` | pre-alpha |
@@ -54,6 +56,7 @@ Supported describes an intended compatibility contract. Tested means the reposit
 | `0.2.0-0.2.2` | `>=2.0.0-dev.2` | `v0.21.0-rc1` | `1.30-1.36` | pre-alpha |
 | `0.1.x` | `>=2.0.0-dev.2` | `v0.20.0` | `1.30-1.34` | pre-alpha |
 
+- **0.8.x:** Breaking: gateway models have no token quota unless tokenLimitPerHour is set (it was 1000 per hour). Responses may take up to requestTimeoutSeconds, 3600 by default (it was 60 seconds). A model whose autoscaling cannot scale reports Ready=False.
 - **0.7.x:** The chart is stamped for contract 2.0.0-alpha.2: Helm refuses to install it on an OpenEverest that does not serve that contract, and the provider waits unready until one does.
 - **0.6.x:** Monitoring contract, ClusterInstancePresets, and fact-based Instance status require the exact core release.
 - **0.2.3-0.3.0:** Per-component status and scheduling policies require the named core API level.

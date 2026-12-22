@@ -38,10 +38,12 @@ components:
 components: { predictor: { parameters: { minReplicas: 1, maxReplicas: 8 } } }
 ```
 
-**Remaining gaps:** KEDA or a Prometheus Adapter is external and not preflighted
-by the provider; no explicit user-facing scale target or scale-to-zero contract
-exists. Both topologies intentionally require an autoscaling floor of at least
-one today.
+LLM autoscaling needs the llm-d Workload Variant Autoscaler, Prometheus, and KEDA or a
+Prometheus Adapter, installed separately. An Instance that cannot scale because one of
+them is missing says so in its status.
+
+**Remaining gaps:** no user-facing scale target and no scale-to-zero. Both topologies
+require an autoscaling floor of at least one.
 
 ---
 

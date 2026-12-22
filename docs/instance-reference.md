@@ -147,6 +147,10 @@ one-replica GPU model, a rollout therefore has an unavoidable unavailability
 window; `llmEngine` does not claim Ready until one pod is ready again. Use two
 replicas when zero downtime is required.
 
+As a guide, a 4B model on one 20 GB GPU took about 6 minutes to become ready on a new
+node, 2 of them to pull the vLLM image, and was unavailable for about 2 minutes during a
+single-replica rollout. Larger models take longer.
+
 Set `disruptionBudget.minAvailable` to create a provider-owned
 `PodDisruptionBudget` with the same Instance selector. The provider rejects a floor
 above the desired decode/prefill worker pod count. The same primitive is available

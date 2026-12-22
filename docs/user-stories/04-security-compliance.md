@@ -10,9 +10,9 @@ auditable and safe by default.
 **Guiding principle:** models are not reachable directly; the gateway is the
 policy enforcement point.
 
-> The provider now implements a shared AI Gateway path with per-model API keys
-> and token quotas. Network isolation, consumer/team management, guardrails,
-> persistent request audit, and judge enforcement remain incomplete. These
+> The provider implements a shared AI Gateway path with per-model API keys, token
+> quotas and gateway-only network isolation. Team budgets, guardrails, persistent
+> request audit, and judge enforcement are not implemented. These
 > gaps are captured separately below so gateway controls are not confused with
 > production-grade policy and governance.
 
@@ -20,9 +20,8 @@ policy enforcement point.
 
 ## 4.1 Force all model traffic through an LLM gateway
 
-**Status:** Partial — `externalAccess: EnvoyAIGateway` provisions the shared
-gateway route and authentication, but direct in-cluster access is still
-possible.
+**Status:** Supported (both) — with `networkPolicy.mode: gatewayOnly`, on a cluster
+whose network plugin enforces NetworkPolicy.
 
 As a security engineer, I want every request to a model to pass through a managed
 LLM gateway, so that I have one place to apply auth, logging, and policy.
@@ -38,13 +37,15 @@ topology:
   type: llm
   parameters:
     externalAccess: EnvoyAIGateway
+    networkPolicy:
+      mode: gatewayOnly
 ```
+
+Namespaces in the chart's `aiGateway.monitoringNamespaces` keep access, so metrics still
+work.
 
 `enableGatewayRouting` controls KServe's Gateway API scheduler/routing path; it
 does not by itself select the shared Envoy AI Gateway.
-
-**Gap to close:** provider-emitted NetworkPolicy for a gateway-only mode, so
-direct access to the KServe workload Service is denied.
 
 ---
 
@@ -72,7 +73,8 @@ topology:
 
 With Redis-compatible rate limiting configured on Envoy Gateway, the provider
 creates a per-model policy keyed by API key ID and the served model. The
-allowance counts input and output tokens and returns 429 when exhausted.
+allowance counts input and output tokens and returns 429 when exhausted. Without
+`tokenLimitPerHour` there is no quota.
 
 **Gap to close:** per-team/application identities, RPM/concurrency limits,
 custom windows, shared budgets, and explicit Redis outage behavior.
@@ -95,12 +97,11 @@ swapped without changing clients.
 
 Each opted-in Instance gets an `AIGatewayRoute` for its served model name, so
 clients keep one Gateway endpoint and choose a backend through the OpenAI
-`model` field. The provider's current API key is owned by one model; the
-`plugin-user-management` path is intended to own additional consumer keys and
-multi-model grants.
+`model` field. The provider's own API key is for one model. `plugin-user-management` adds
+keys for more consumers. Resetting a user's password rotates its key, and deleting the user
+revokes it.
 
-**Gap to close:** complete cross-model grant management, key expiry/rotation,
-and a first-class organization/team policy model.
+**Gap to close:** keys that open several models, and an organization/team policy model.
 
 ---
 
@@ -142,7 +143,7 @@ enforces its verdict; reuse the guardrails hook from 4.4.
 
 ## 4.6 Restrict who and where can reach a model
 
-**Status:** Partial.
+**Status:** Supported (both)
 
 As a security engineer, I want to constrain network access to a model, so that
 only approved callers or CIDRs can reach it.
@@ -161,8 +162,7 @@ components:
         sourceRanges: [10.0.0.0/8]
 ```
 
-**Gap to close:** provider-emitted NetworkPolicy so only the gateway (or named
-namespaces) can reach `ClusterIP` workloads.
+For in-cluster callers, use `networkPolicy.mode: gatewayOnly` (see 4.1).
 
 ---
 

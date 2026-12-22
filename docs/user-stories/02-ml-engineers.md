@@ -76,9 +76,8 @@ See `examples/instance-llm-lora.yaml`.
 
 ## 2.3 Pre-pull / cache model weights on nodes
 
-**Status:** Partial — OCI model images use the kubelet image cache;
-`LocalModelCache` is not wired up yet
-([#108](https://github.com/openeverest/provider-kserve/issues/108)).
+**Status:** Supported (both) — reference a KServe `LocalModelCache`, or package the
+model as an OCI image. An administrator creates the cache; the provider does not.
 
 As an ML engineer, I want large weights pre-pulled and cached on nodes, so that
 new replicas start fast and I do not re-download gigabytes on every rollout.
@@ -99,21 +98,15 @@ components:
       imagePullSecret: registry-pull   # private registry only
 ```
 
-A model already on the node (e.g. staged by a `LocalModelCache`) can be served
-with `disableStorageInitializer: true`, which skips model attachment entirely;
-it must stay off for OCI images.
-
-**Gap to close:** expose a `LocalModelCache` reference (or a `cache: true`
-convenience) so the provider provisions the cache rather than requiring the
-model to be staged out-of-band.
+To use a `LocalModelCache`, set `modelCacheRef.name`. The Instance reports when the cache
+is missing or has failed.
 
 ---
 
 ## 2.4 Authenticate to gated models and private buckets
 
-**Status:** Partial — HF tokens and private registry pull Secrets are
-first-class; cloud credentials are currently supplied through
-ServiceAccounts or inline runtime config.
+**Status:** Supported (both) — HF tokens, registry pull Secrets, and per-model
+credentials for `s3://` and `gs://`.
 
 As an ML engineer, I want serving to authenticate to gated HF models and my
 private storage, so that I can serve licensed or internal weights.
@@ -125,7 +118,8 @@ private storage, so that I can serve licensed or internal weights.
 
 **Provider mapping** — set `huggingface.tokenSecretName` in the chart; the token
 is attached to the workload's model-puller ServiceAccount. For a private OCI
-model image, set `llmEngine.parameters.imagePullSecret`.
+model image, set `llmEngine.parameters.imagePullSecret`. For one model's own token or
+cloud credentials, set `credentials.secretName` or `credentials.serviceAccountName`.
 > Known limitation: HF token injection does not apply when
 > `enableGatewayRouting` is on (KServe manages its own ServiceAccount).
 
