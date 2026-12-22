@@ -166,6 +166,12 @@
     - list
     - watch
 - apiGroups:
+    - gateway.networking.k8s.io
+  resources:
+    - gateways/finalizers
+  verbs:
+    - update
+- apiGroups:
     - keda.sh
   resources:
     - clustertriggerauthentications

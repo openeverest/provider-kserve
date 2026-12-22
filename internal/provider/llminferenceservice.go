@@ -828,7 +828,7 @@ func buildLLMInferenceService(c *controller.Context) (*kservev1alpha2.LLMInferen
 	if err != nil {
 		return nil, err
 	}
-	applyStorageInitializerResources(&spec, params, storageInitResources)
+	applyStorageInitializerOverrides(&spec, params, storageInitResources, common.StorageInitializerHome())
 	applyImagePullSecret(&spec, effectiveRegistrySecret(params.Credentials, params.ImagePullSecret, params.ModelURI))
 	applyServiceAccount(&spec, serviceAccountName)
 
@@ -897,12 +897,12 @@ func applyLLMScheduling(pod *corev1.PodSpec, policy *commonv1alpha1.SchedulingPo
 	}
 }
 
-// applyStorageInitializerResources overrides the storage-initializer resources
-// in every pod KServe downloads the model into. Only hf:// and s3:// models get
-// it: for other schemes KServe adds no storage-initializer of its own, so the
-// override would remain as an image-less init container.
-func applyStorageInitializerResources(spec *kservev1alpha2.LLMInferenceServiceSpec, params components.VllmCustomSpec, res *corev1.ResourceRequirements) {
-	if res == nil || ptr.Deref(params.DisableStorageInitializer, false) {
+// applyStorageInitializerOverrides sets the storage-initializer resources and
+// home directory in every pod KServe downloads the model into. Only hf:// and
+// s3:// models get it: for other schemes KServe adds no storage-initializer of
+// its own, so the override would remain as an image-less init container.
+func applyStorageInitializerOverrides(spec *kservev1alpha2.LLMInferenceServiceSpec, params components.VllmCustomSpec, res *corev1.ResourceRequirements, home string) {
+	if res == nil && home == "" || ptr.Deref(params.DisableStorageInitializer, false) {
 		return
 	}
 	if !strings.HasPrefix(params.ModelURI, "hf://") && !strings.HasPrefix(params.ModelURI, "s3://") {
@@ -910,6 +910,13 @@ func applyStorageInitializerResources(spec *kservev1alpha2.LLMInferenceServiceSp
 	}
 	if spec.Template == nil {
 		spec.Template = &corev1.PodSpec{}
+	}
+	override := corev1.Container{Name: storageInitializerContainerName}
+	if res != nil {
+		override.Resources = *res
+	}
+	if home != "" {
+		override.Env = []corev1.EnvVar{{Name: "HOME", Value: home}}
 	}
 	pods := []*corev1.PodSpec{spec.Template, spec.Worker}
 	if spec.Prefill != nil {
@@ -920,10 +927,7 @@ func applyStorageInitializerResources(spec *kservev1alpha2.LLMInferenceServiceSp
 	}
 	for _, pod := range pods {
 		if pod != nil {
-			pod.InitContainers = append(pod.InitContainers, corev1.Container{
-				Name:      storageInitializerContainerName,
-				Resources: *res.DeepCopy(),
-			})
+			pod.InitContainers = append(pod.InitContainers, *override.DeepCopy())
 		}
 	}
 }

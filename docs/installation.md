@@ -147,6 +147,25 @@ their workloads, shared CRDs, shared runtimes, and in-use LLM presets remain. To
 model, delete its `Instance` before or after reinstall and let its owner references garbage
 collect the model resources.
 
+## OpenShift
+
+The chart detects OpenShift and lets it assign the pod user IDs, so the provider and
+the model pods run under the default `restricted-v2` SCC. Some bundled controllers pin a
+non-root user ID instead: `llmisvc-controller-manager`, Envoy Gateway with its proxy and
+rate limiter, and the AI Gateway controller. The chart binds only their ServiceAccounts
+to the built-in `nonroot-v2` SCC, in the release namespace.
+
+If Envoy Gateway or the AI Gateway controller is installed separately, grant its
+ServiceAccounts that SCC yourself.
+
+The local model cache (`modelCacheRef`) needs more than that: its node agent mounts a
+host path and prepares it as root. Grant `privileged` to the
+`kserve-localmodelnode-agent` ServiceAccount to use it. The agent runs only on nodes
+labelled `kserve/localmodel=worker`, so clusters that do not use the cache need nothing.
+
+`helm template` reads no cluster, so pass `--api-versions security.openshift.io/v1` when
+you render the chart for OpenShift. Argo CD passes the cluster's API versions itself.
+
 ## Bundled KServe controllers
 
 The provider only *translates* `Instance`s into KServe custom resources — it does not
