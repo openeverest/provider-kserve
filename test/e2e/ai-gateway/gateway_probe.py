@@ -194,7 +194,9 @@ def main():
         print("auth: missing/invalid key 401, other model's key 403")
 
         # Long generations: a stream must outlive the 60s Envoy AI Gateway default.
-        seconds, done = gw.stream(SLOW, connection(SLOW)["password"])
+        # Only an error status retries (the route may still be propagating).
+        slow_key = connection(SLOW)["password"]
+        seconds, done = wait_for("long stream accepted", lambda: gw.stream(SLOW, slow_key))
         if seconds <= 60 or not done:
             raise AssertionError(f"{SLOW}: stream took {seconds:.0f}s, complete={done}")
         print(f"streaming: {seconds:.0f}s response completed")
