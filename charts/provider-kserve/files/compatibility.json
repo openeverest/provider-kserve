@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "pre-alpha",
-  "currentProviderSeries": "0.7.x",
+  "currentProviderSeries": "0.8.x",
   "supportPolicy": {
     "summary": "No supported upgrade path exists before OpenEverest v2 GA.",
     "preGA": "Install the exact provider release documented for the selected OpenEverest release.",
@@ -9,7 +9,7 @@
     "testedVersusSupported": "Supported describes an intended compatibility contract. Tested means the repository has repeatable coverage for that combination."
   },
   "current": {
-    "providerSeries": "0.7.x",
+    "providerSeries": "0.8.x",
     "openEverest": "v2.0.0-alpha.2",
     "providerSDK": "v0.5.0",
     "kubernetes": {
@@ -56,7 +56,7 @@
         "version": "v1.6",
         "chartDependency": "",
         "ownership": "required when AI Gateway is enabled; installed from the Envoy Gateway CRD chart in platform-managed flows",
-        "tested": false,
+        "tested": true,
         "notes": "Required by Envoy Gateway v1.9 and the AI Gateway integration."
       },
       {
@@ -64,7 +64,7 @@
         "version": "v1.9.2",
         "chartDependency": "gateway-helm",
         "ownership": "optional and off by default; may be provider-managed or external",
-        "tested": false,
+        "tested": true,
         "notes": "Required for the optional AI Gateway access path."
       },
       {
@@ -72,7 +72,7 @@
         "version": "v1.2.0",
         "chartDependency": "ai-gateway-crds-helm",
         "ownership": "optional and off by default; may be provider-managed or external",
-        "tested": false,
+        "tested": true,
         "notes": "Provides the Agent Router/Envoy AI Gateway API group."
       },
       {
@@ -80,8 +80,8 @@
         "version": "v1.2.0",
         "chartDependency": "ai-gateway-helm",
         "ownership": "optional and off by default; may be provider-managed or external",
-        "tested": false,
-        "notes": "Provides shared model routing, auth, and token accounting."
+        "tested": true,
+        "notes": "Provides shared model routing, auth, and token accounting. The E2E suite covers routing, API keys, token quotas, long streamed responses, and gateway-only isolation."
       },
       {
         "name": "LeaderWorkerSet",
@@ -92,12 +92,20 @@
         "notes": "Required for multi-node LLM worker groups."
       },
       {
+        "name": "llm-d Workload Variant Autoscaler",
+        "version": "v0.9.0",
+        "chartDependency": "",
+        "ownership": "external; not installed by this chart",
+        "tested": false,
+        "notes": "Required for llm autoscaling: it decides the replica count. Checked by hand; not in the E2E suite."
+      },
+      {
         "name": "KEDA",
         "version": ">=2.18 <3",
         "chartDependency": "",
         "ownership": "external; not installed by this chart",
         "tested": false,
-        "notes": "Required only when KServe WVA uses the keda actuator. Production E2E coverage is pending."
+        "notes": "Required only when llm autoscaling uses the keda actuator. Checked by hand with KEDA 2.21; not in the E2E suite."
       },
       {
         "name": "Prometheus Adapter",
@@ -110,6 +118,14 @@
     ]
   },
   "releases": [
+    {
+      "provider": "0.8.x",
+      "openEverest": "2.0.0-alpha.2",
+      "kserve": "v0.21.0",
+      "kubernetes": "1.32-1.36",
+      "status": "pre-alpha",
+      "notes": "Breaking: gateway models have no token quota unless tokenLimitPerHour is set (it was 1000 per hour). Responses may take up to requestTimeoutSeconds, 3600 by default (it was 60 seconds). A model whose autoscaling cannot scale reports Ready=False."
+    },
     {
       "provider": "0.7.x",
       "openEverest": "2.0.0-alpha.2",
