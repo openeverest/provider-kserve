@@ -109,6 +109,18 @@ Source of truth: [definition/versions.yaml](../definition/versions.yaml).
 | `maxReplicas` | int32 | Decode WVA autoscaling ceiling. Required when decode autoscaling is enabled. |
 | `scalingActuator` | string | WVA actuator: `keda` (default) or `hpa`. KEDA queries Prometheus directly; HPA needs a Prometheus Adapter. |
 
+`llm` autoscaling needs four parts that this chart does not install: Prometheus scraping the
+model (a monitoring destination does that), the
+[llm-d Workload Variant Autoscaler](https://github.com/llm-d/llm-d-workload-variant-autoscaler)
+(WVA; KServe v0.21 is tested with v0.9.0) that decides the replica count, Prometheus scraping
+WVA, and KEDA or an HPA with a Prometheus Adapter to carry the decision out. Without WVA the
+model serves but never scales: the Instance stays `Available`, and `Ready` turns False with
+reason `AutoscalingInactive` until the metric arrives.
+
+For a Prometheus without TLS or authentication, start WVA with the environment variable
+`PROMETHEUS_ALLOW_HTTP=true`, and remove `PROMETHEUS_TOKEN_PATH` and
+`PROMETHEUS_TLS_INSECURE_SKIP_VERIFY` from its configuration: it refuses to start with them.
+
 Autoscaling is reference-validated rather than assumed. Set
 `autoscaling.prometheus.url` in chart values before selecting KEDA or HPA; the
 provider writes that URL into KServe's WVA config. KEDA also requires the

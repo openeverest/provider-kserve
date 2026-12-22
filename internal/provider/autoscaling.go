@@ -1,16 +1,19 @@
 package provider
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
@@ -20,7 +23,15 @@ import (
 	"github.com/openeverest/provider-kserve/internal/common"
 )
 
-const autoscalingConfigKey = "autoscaling-wva-controller-config"
+const (
+	autoscalingConfigKey = "autoscaling-wva-controller-config"
+
+	// Labels KServe puts on the scalers of an LLMInferenceService; KEDA copies
+	// them to the HPA it creates.
+	partOfLabel               = "app.kubernetes.io/part-of"
+	appNameLabel              = "app.kubernetes.io/name"
+	llmInferenceServicePartOf = "llminferenceservice"
+)
 
 var (
 	apiServiceGVK = schema.GroupVersionKind{
@@ -189,6 +200,54 @@ func triggerAuthenticationReady(c *controller.Context, config autoscalingConfig)
 		return false, fmt.Errorf("getting KEDA %s %s: %w", gvk.Kind, key, err)
 	}
 	return true, nil
+}
+
+// autoscalingProblem explains why autoscaling that is turned on cannot scale.
+// KEDA and HPA only carry out what the llm-d Workload Variant Autoscaler (WVA)
+// decides, and KServe reports scaling as ready without checking that WVA runs.
+// Both leave an HPA: KEDA feeds it 0 when Prometheus has no metric, while WVA
+// never publishes less than one replica.
+func autoscalingProblem(c *controller.Context, params components.VllmCustomSpec, topo llm.LlmTopologyParameters) (string, error) {
+	if !decodeScaling(params).enabled() && !prefillScaling(topo).enabled() {
+		return "", nil
+	}
+	hpas := &autoscalingv2.HorizontalPodAutoscalerList{}
+	if err := c.Client().List(c.Context(), hpas, client.InNamespace(c.Namespace()), client.MatchingLabels{
+		partOfLabel: llmInferenceServicePartOf, appNameLabel: c.Name(),
+	}); err != nil {
+		return "", fmt.Errorf("listing the model's HPAs: %w", err)
+	}
+	for i := range hpas.Items {
+		if hpaHasNoInput(&hpas.Items[i]) {
+			return fmt.Sprintf("The model serves but does not autoscale: HPA %s gets no wva_desired_replicas metric. "+
+				"Check that the llm-d Workload Variant Autoscaler runs and that Prometheus scrapes it", hpas.Items[i].Name), nil
+		}
+	}
+	return "", nil
+}
+
+func hpaHasNoInput(hpa *autoscalingv2.HorizontalPodAutoscaler) bool {
+	for _, condition := range hpa.Status.Conditions {
+		if condition.Type == autoscalingv2.ScalingActive && condition.Status == corev1.ConditionFalse {
+			return true
+		}
+	}
+	for _, metric := range hpa.Status.CurrentMetrics {
+		if metric.External != nil && metric.External.Current.AverageValue != nil && metric.External.Current.AverageValue.IsZero() {
+			return true
+		}
+	}
+	return false
+}
+
+// instanceForHPA maps the HPA that scales an LLMInferenceService, which KEDA
+// also creates, to the Instance of the same name.
+func instanceForHPA(_ context.Context, obj client.Object) []reconcile.Request {
+	labels := obj.GetLabels()
+	if labels[partOfLabel] != llmInferenceServicePartOf || labels[appNameLabel] == "" {
+		return nil
+	}
+	return []reconcile.Request{{NamespacedName: client.ObjectKey{Namespace: obj.GetNamespace(), Name: labels[appNameLabel]}}}
 }
 
 func desiredLLMPods(c *controller.Context, params components.VllmCustomSpec) int32 {

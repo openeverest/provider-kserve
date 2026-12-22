@@ -211,7 +211,8 @@ ui:
                 displayEmpty: true
                 helperText: >-
                   KEDA (default) queries Prometheus directly; HPA needs a
-                  Prometheus Adapter.
+                  Prometheus Adapter. Both need the llm-d Workload Variant
+                  Autoscaler in the cluster.
                 options:
                 - label: KEDA
                   value: keda
