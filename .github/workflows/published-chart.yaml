@@ -89,8 +89,9 @@ jobs:
       - name: Dump diagnostics
         if: failure()
         run: |
-          helm list -A -a || true
+          helm list -A || true
           kubectl logs -n everest-system job/provider-kserve-preflight || true
-          kubectl get instances,inferenceservices,pods -A -o wide || true
+          kubectl get pods -A -o wide || true
+          kubectl get instances,inferenceservices -A -o wide || true
           kubectl get events -A --sort-by='.lastTimestamp' | tail -50 || true
           kubectl logs -n everest-system -l app.kubernetes.io/name=provider-kserve --tail=200 --all-containers || true
