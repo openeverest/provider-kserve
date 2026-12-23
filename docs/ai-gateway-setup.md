@@ -187,7 +187,7 @@ API keys are only accepted over HTTPS. The chart refuses to render with
    ```sh
    helm upgrade provider-kserve $CHART -n $NS -f values.yaml
    kubectl -n $NS wait certificate/provider-kserve-ai-gateway-tls --for=condition=Ready --timeout=10m
-   curl -s -o /dev/null -w '%{http_code}\n' https://llm.example.com/v1/models   # 401 without a key
+   curl -s -o /dev/null -w '%{http_code}\n' https://llm.example.com/v1/models   # 404 until the first model is deployed, then 401 without a key
    ```
 
    The load balancer address stays the same when listeners change. Model
