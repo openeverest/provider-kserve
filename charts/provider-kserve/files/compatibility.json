@@ -14,7 +14,7 @@
     "providerSDK": "v0.5.0",
     "kubernetes": {
       "minimum": "1.32",
-      "maximum": "1.36",
+      "maximum": "1.37",
       "notes": "The supported range is based on KServe and Kubernetes API compatibility. Exact patch-level CI coverage is not yet pinned."
     },
     "kserve": {
@@ -33,7 +33,7 @@
         "chartDependency": "cert-manager",
         "ownership": "required externally by default; may be installed by the chart",
         "tested": true,
-        "notes": "CRDs are required for KServe admission webhook certificates."
+        "notes": "CRDs are required for KServe admission webhook certificates. An existing cert-manager can be another version; v1.22.0 was checked by hand."
       },
       {
         "name": "KServe InferenceService controllers",
@@ -122,9 +122,9 @@
       "provider": "0.8.x",
       "openEverest": "2.0.0-alpha.2",
       "kserve": "v0.21.0",
-      "kubernetes": "1.32-1.36",
+      "kubernetes": "1.32-1.37",
       "status": "pre-alpha",
-      "notes": "Breaking: gateway models have no token quota unless tokenLimitPerHour is set (it was 1000 per hour). Responses may take up to requestTimeoutSeconds, 3600 by default (it was 60 seconds). A model whose autoscaling cannot scale reports Ready=False."
+      "notes": "Breaking: gateway models have no token quota unless tokenLimitPerHour is set (it was 1000 per hour). Responses may take up to requestTimeoutSeconds, 3600 by default (it was 60 seconds). A model whose autoscaling cannot scale reports Ready=False. 0.8.0 refuses to install on Kubernetes 1.37 or with a cert-manager other than v1.16.2; use 0.8.1 or later."
     },
     {
       "provider": "0.7.x",

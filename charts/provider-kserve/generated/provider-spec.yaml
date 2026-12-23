@@ -1122,7 +1122,7 @@ spec:
       vllm:
         metrics: Native
   release:
-    version: 0.8.0
+    version: 0.8.1
   topologies:
     llm:
       components:
