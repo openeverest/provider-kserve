@@ -13,8 +13,8 @@ permissions:
 
 env:
   K3D_VERSION: v5.8.3
-  # The core release go.mod requires, which the candidate chart is stamped for
-  # and its preflight hook expects; keep it an exact version.
+  # The core release go.mod requires, which the candidate chart is stamped for;
+  # keep it an exact version.
   OPENEVEREST_VERSION: 2.0.0-alpha.2
   CERT_MANAGER_VERSION: v1.16.2
 

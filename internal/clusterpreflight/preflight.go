@@ -208,10 +208,16 @@ func checkKubernetesVersion(discoveryClient ServerVersioner, minimum, maximum st
 	if err != nil {
 		return []Issue{{Severity: Error, Message: fmt.Sprintf("invalid maximum Kubernetes version %q in compatibility matrix", maximum)}}
 	}
-	if majorLess(major, minor, minMajor, minMinor) || majorLess(maxMajor, maxMinor, major, minor) {
+	if majorLess(major, minor, minMajor, minMinor) {
 		return []Issue{{Severity: Error, Message: fmt.Sprintf(
-			"Kubernetes %d.%d is outside the supported range %s-%s",
-			major, minor, minimum, maximum,
+			"Kubernetes %d.%d is older than the minimum supported version %s",
+			major, minor, minimum,
+		)}}
+	}
+	if majorLess(maxMajor, maxMinor, major, minor) {
+		return []Issue{{Severity: Warning, Message: fmt.Sprintf(
+			"Kubernetes %d.%d is newer than the latest tested version %s",
+			major, minor, maximum,
 		)}}
 	}
 	return nil
@@ -246,8 +252,8 @@ func checkOpenEverest(env environment, matrix Matrix) []Issue {
 		}
 		if !found {
 			issues = append(issues, Issue{
-				Severity: Error,
-				Message:  fmt.Sprintf("OpenEverest controllers are not pinned to supported version %s", matrix.Current.OpenEverest),
+				Severity: Warning,
+				Message:  fmt.Sprintf("OpenEverest is not the tested version %s", matrix.Current.OpenEverest),
 			})
 		}
 	}
@@ -272,6 +278,7 @@ func checkKServe(env environment, matrix Matrix, options Options) []Issue {
 		[]string{"kserve-controller-manager"},
 		matrix.Current.KServe.Chart,
 		options.ManageInferenceServiceController,
+		Error,
 		options,
 	)...)
 	issues = append(issues, checkManagedDeployments(
@@ -279,6 +286,7 @@ func checkKServe(env environment, matrix Matrix, options Options) []Issue {
 		[]string{"llmisvc-controller-manager"},
 		matrix.Current.KServe.Chart,
 		options.ManageLLMInferenceServiceController,
+		Error,
 		options,
 	)...)
 	return issues
@@ -298,7 +306,7 @@ func checkCertManager(env environment, matrix Matrix, options Options) []Issue {
 			}
 		}
 		issues = append(issues, checkManagedDeployments(
-			env, controllerNames, dependencyVersion(matrix, "cert-manager"), true, options,
+			env, controllerNames, dependencyVersion(matrix, "cert-manager"), true, Warning, options,
 		)...)
 		return issues
 	}
@@ -321,9 +329,9 @@ func checkCertManager(env environment, matrix Matrix, options Options) []Issue {
 		for i := range found {
 			if !deploymentUsesVersion(&found[i], expected) {
 				issues = append(issues, Issue{
-					Severity: Error,
+					Severity: Warning,
 					Message: fmt.Sprintf(
-						"cert-manager Deployment %s/%s is not pinned to supported version %s",
+						"cert-manager Deployment %s/%s is not the tested version %s",
 						found[i].Namespace, found[i].Name, expected,
 					),
 				})
@@ -353,10 +361,10 @@ func checkAIGateway(env environment, matrix Matrix, options Options) []Issue {
 	aiGatewayVersion := dependencyVersion(matrix, "ai-gateway-helm")
 
 	issues = append(issues, checkManagedDeployments(
-		env, []string{"envoy-gateway"}, envoyVersion, options.ManageEnvoyGateway, options,
+		env, []string{"envoy-gateway"}, envoyVersion, options.ManageEnvoyGateway, Warning, options,
 	)...)
 	issues = append(issues, checkManagedDeployments(
-		env, []string{"ai-gateway-controller"}, aiGatewayVersion, options.ManageAIGateway, options,
+		env, []string{"ai-gateway-controller"}, aiGatewayVersion, options.ManageAIGateway, Warning, options,
 	)...)
 
 	if !options.ManageEnvoyGateway || options.IsUpgrade {
@@ -377,7 +385,7 @@ func checkLWS(env environment, matrix Matrix, options Options) []Issue {
 		return nil
 	}
 	issues := checkManagedDeployments(
-		env, []string{"lws-controller-manager"}, dependencyVersion(matrix, "lws"), true, options,
+		env, []string{"lws-controller-manager"}, dependencyVersion(matrix, "lws"), true, Warning, options,
 	)
 	if options.IsUpgrade {
 		issues = append(issues, requireCRD(env, "leaderworkersets.leaderworkerset.x-k8s.io", "LWS")...)
@@ -417,11 +425,15 @@ func requireCRD(env environment, name, component string) []Issue {
 	}}
 }
 
+// checkManagedDeployments reports a second copy of a controller the chart
+// manages, and an external one that is missing. mismatch is the severity of an
+// external controller at another version than the tested one.
 func checkManagedDeployments(
 	env environment,
 	names []string,
 	expectedVersion string,
 	managed bool,
+	mismatch Severity,
 	options Options,
 ) []Issue {
 	found := deploymentsNamed(env.deployments, names)
@@ -465,9 +477,9 @@ func checkManagedDeployments(
 		deployment := &found[i]
 		if !deploymentUsesVersion(deployment, expectedVersion) {
 			issues = append(issues, Issue{
-				Severity: Error,
+				Severity: mismatch,
 				Message: fmt.Sprintf(
-					"external controller Deployment %s/%s is not pinned to supported version %s",
+					"external controller Deployment %s/%s is not the tested version %s",
 					deployment.Namespace, deployment.Name, expectedVersion,
 				),
 			})

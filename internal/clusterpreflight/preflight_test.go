@@ -74,31 +74,52 @@ func TestCheckRequiresExternalKServeStackAtSupportedVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertIssue(t, issues, "is not pinned to supported version v0.21.0")
+	assertError(t, issues, "is not the tested version v0.21.0")
 }
 
-func TestCheckRejectsKubernetesOutsideSupportRange(t *testing.T) {
+func TestCheckRejectsKubernetesBelowMinimum(t *testing.T) {
 	cl := fakeClient(t, requiredPrerequisites()...)
 	issues, err := Check(context.Background(), cl, staticDiscovery{major: "1", minor: "31"}, testMatrix(), managedOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertIssue(t, issues, "outside the supported range")
+	assertError(t, issues, "older than the minimum supported version")
 }
 
-func TestCheckRejectsUnsupportedOpenEverestImage(t *testing.T) {
-	objects := requiredPrerequisites()
-	for _, object := range objects {
-		if deployment, ok := object.(*appsv1.Deployment); ok && deployment.Name == "everest-controller" {
-			deployment.Spec.Template.Spec.Containers[0].Image = "ghcr.io/openeverest/openeverest-dev:2.0.0-dev.4"
-		}
-	}
-	cl := fakeClient(t, objects...)
-	issues, err := Check(context.Background(), cl, staticDiscovery{major: "1", minor: "34"}, testMatrix(), managedOptions())
+func TestCheckWarnsAboutUntestedVersions(t *testing.T) {
+	options := managedOptions()
+	options.AIGatewayEnabled = true
+	cl := fakeClient(t,
+		crd("providers.core.openeverest.io", "platform"),
+		crd("instances.core.openeverest.io", "platform"),
+		crd("certificates.cert-manager.io", "platform"),
+		crd("certificaterequests.cert-manager.io", "platform"),
+		crd("gateways.gateway.networking.k8s.io", "platform"),
+		crd("httproutes.gateway.networking.k8s.io", "platform"),
+		crd("backends.gateway.envoyproxy.io", "platform"),
+		crd("backendtrafficpolicies.gateway.envoyproxy.io", "platform"),
+		crd("securitypolicies.gateway.envoyproxy.io", "platform"),
+		crd("aigatewayroutes.aigateway.envoyproxy.io", "platform"),
+		crd("aiservicebackends.aigateway.envoyproxy.io", "platform"),
+		deployment("everest-system", "everest-controller", "ghcr.io/openeverest/openeverest:2.0.0-alpha.9"),
+		deployment("cert-manager", "cert-manager", "quay.io/jetstack/cert-manager-controller:v1.22.0"),
+		deployment("envoy", "envoy-gateway", "docker.io/envoyproxy/gateway:v1.9.9"),
+		deployment("envoy", "ai-gateway-controller", "docker.io/envoyproxy/ai-gateway-controller:v1.2.9"),
+	)
+	issues, err := Check(context.Background(), cl, staticDiscovery{major: "1", minor: "37"}, testMatrix(), options)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertIssue(t, issues, "OpenEverest controllers are not pinned to supported version")
+	assertNoErrors(t, issues)
+	for _, want := range []string{
+		"Kubernetes 1.37 is newer than the latest tested version 1.36",
+		"OpenEverest is not the tested version",
+		"cert-manager Deployment cert-manager/cert-manager is not the tested version",
+		"Deployment envoy/envoy-gateway is not the tested version",
+		"Deployment envoy/ai-gateway-controller is not the tested version",
+	} {
+		assertIssue(t, issues, want)
+	}
 }
 
 func TestCheckRequiresExternalAIGatewayPrerequisites(t *testing.T) {
@@ -298,4 +319,14 @@ func assertIssue(t *testing.T, issues []Issue, contains string) {
 		}
 	}
 	t.Fatalf("no issue contains %q: %#v", contains, issues)
+}
+
+func assertError(t *testing.T, issues []Issue, contains string) {
+	t.Helper()
+	for _, issue := range issues {
+		if issue.Severity == Error && strings.Contains(issue.Message, contains) {
+			return
+		}
+	}
+	t.Fatalf("no error contains %q: %#v", contains, issues)
 }

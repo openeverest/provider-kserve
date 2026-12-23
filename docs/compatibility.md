@@ -16,7 +16,7 @@ This document defines version compatibility. See [dependency ownership and insta
 | provider-sdk | `v0.5.0` | exact provider pin |
 | KServe API module | `v0.21.0-rc1` | exact provider pin |
 | KServe charts/controllers | `v0.21.0` | exact chart pin |
-| Kubernetes | `1.32` – `1.36` | supported range; patch-level CI pin pending |
+| Kubernetes | `1.32` – `1.37` | supported range; patch-level CI pin pending |
 | KServe default bundle | `0.21` | advertised in the Provider spec |
 | LLM GPU runtime | `ghcr.io/llm-d/llm-d-cuda:v0.9.0` | default GPU image |
 | LLM CPU runtime | `vllm/vllm-openai-cpu:v0.31.0` | optional CPU profile |
@@ -29,7 +29,7 @@ v0.21.0 exceeds the Go module size limit; its v1alpha2 API is identical to rc1.
 
 | Dependency | Version | Ownership | Tested by provider-kserve? | Notes |
 |---|---|---|---|---|
-| cert-manager | `v1.16.2` | required externally by default; may be installed by the chart | Yes | CRDs are required for KServe admission webhook certificates. |
+| cert-manager | `v1.16.2` | required externally by default; may be installed by the chart | Yes | CRDs are required for KServe admission webhook certificates. An existing cert-manager can be another version; v1.22.0 was checked by hand. |
 | KServe InferenceService controllers | `v0.21.0` | provider-managed by default; may be managed externally | Yes | Reconciles predictor InferenceService resources. |
 | KServe LLMInferenceService controllers | `v0.21.0` | provider-managed by default; may be managed externally | Yes | Real CPU vLLM serving, OpenAI traffic, rollout/restart preservation, and workload failure status are covered by the main/release E2E suite. |
 | Gateway API | `v1.6` | required when AI Gateway is enabled; installed from the Envoy Gateway CRD chart in platform-managed flows | Yes | Required by Envoy Gateway v1.9 and the AI Gateway integration. |
@@ -47,7 +47,7 @@ Supported describes an intended compatibility contract. Tested means the reposit
 
 | provider-kserve | OpenEverest | KServe | Kubernetes | Status |
 |---|---|---|---|---|
-| `0.8.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.36` | pre-alpha |
+| `0.8.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.37` | pre-alpha |
 | `0.7.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.36` | pre-alpha |
 | `0.6.x` | `2.0.0-alpha.1` | `v0.21.0` | `1.32-1.36` | pre-alpha |
 | `0.5.x` | `>=2.0.0-dev.4` | `v0.21.0` | `1.30-1.36` | pre-alpha |
@@ -56,7 +56,7 @@ Supported describes an intended compatibility contract. Tested means the reposit
 | `0.2.0-0.2.2` | `>=2.0.0-dev.2` | `v0.21.0-rc1` | `1.30-1.36` | pre-alpha |
 | `0.1.x` | `>=2.0.0-dev.2` | `v0.20.0` | `1.30-1.34` | pre-alpha |
 
-- **0.8.x:** Breaking: gateway models have no token quota unless tokenLimitPerHour is set (it was 1000 per hour). Responses may take up to requestTimeoutSeconds, 3600 by default (it was 60 seconds). A model whose autoscaling cannot scale reports Ready=False.
+- **0.8.x:** Breaking: gateway models have no token quota unless tokenLimitPerHour is set (it was 1000 per hour). Responses may take up to requestTimeoutSeconds, 3600 by default (it was 60 seconds). A model whose autoscaling cannot scale reports Ready=False. 0.8.0 refuses to install on Kubernetes 1.37 or with a cert-manager other than v1.16.2; use 0.8.1 or later.
 - **0.7.x:** The chart is stamped for contract 2.0.0-alpha.2: Helm refuses to install it on an OpenEverest that does not serve that contract, and the provider waits unready until one does.
 - **0.6.x:** Monitoring contract, ClusterInstancePresets, and fact-based Instance status require the exact core release.
 - **0.2.3-0.3.0:** Per-component status and scheduling policies require the named core API level.

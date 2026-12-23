@@ -143,8 +143,8 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
   already installed.
 - **Current behavior:** a simultaneous install can race cert-manager webhook
   readiness during the KServe resource install.
-- **Preflight:** detects an existing cert-manager API/controller and compares
-  the installed image version to the compatibility matrix.
+- **Preflight:** requires an existing cert-manager API/controller and warns when
+  its version is not the one in the compatibility matrix.
 
 ### KServe CRDs and controllers
 
@@ -177,7 +177,8 @@ Air-gapped delivery uses the platform-managed mode with these additional rules:
   `envoy-gateway` subchart and configure the external controller with the
   extension-manager contract in `values.yaml`.
 - **Preflight:** verifies the Gateway API/Envoy Gateway CRDs and external
-  controller image before enabling `aiGateway.enabled`. On an upgrade that
+  controller before enabling `aiGateway.enabled`, and warns when the controller
+  is not the tested version. On an upgrade that
   enables the bundled Envoy Gateway, the CRDs must already exist because Helm
   does not install subchart CRDs on upgrade.
 
@@ -266,16 +267,21 @@ enforces these checks:
 
 | Check | Blocking condition |
 |---|---|
-| Kubernetes | outside the documented minimum/maximum |
-| OpenEverest APIs/images | required CRDs or a supported controller image are missing |
+| Kubernetes | older than the documented minimum |
+| OpenEverest | required CRDs or controllers are missing |
 | KServe CRDs | missing in external mode or already owned by another manager in provider-managed mode |
 | KServe controllers | second controller installation or incompatible version |
 | cert-manager | missing CRDs/webhook when KServe controllers need certificates |
 | Gateway API | AI Gateway enabled without the required API version/features |
-| Envoy Gateway | AI Gateway enabled with a second controller, unsupported image, or missing Gateway API |
+| Envoy Gateway | AI Gateway enabled with a second controller, no controller, or missing Gateway API |
 | Envoy AI Gateway | required route/backend/policy APIs missing |
 | LWS | bundled controller collides with another LWS controller |
 | Provider catalog | an existing Instance cannot be represented by the target Provider spec |
+
+Other version differences (newer Kubernetes, another OpenEverest, cert-manager, Envoy
+Gateway or Envoy AI Gateway version) are warnings: they were not tested with the
+release, which does not mean they fail. External KServe controllers must match,
+because the provider is built against their API.
 
 KEDA/HPA reachability, LWS selection on an individual Instance, and actual
 air-gap registry reachability are follow-up runtime/installation checks rather

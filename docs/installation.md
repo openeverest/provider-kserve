@@ -41,8 +41,16 @@ Before any install or upgrade hook mutates the cluster, a read-only preflight
 Job validates the Kubernetes version, OpenEverest APIs/images, KServe
 CRD/controller ownership, cert-manager, and enabled Envoy/LWS dependencies
 against the [compatibility matrix](compatibility.md). It also checks every
-existing `Instance` against the target generated Provider spec. A blocking
-result aborts Helm before the KServe CRD hook runs. Keep
+existing `Instance` against the target generated Provider spec. A missing or
+conflicting dependency aborts Helm before the KServe CRD hook runs; a version
+that was not tested with this release is only a warning. When Helm reports
+`job provider-kserve-preflight failed`, the reason is in the Job's log:
+
+```bash
+kubectl logs -n everest-system job/provider-kserve-preflight
+```
+
+Keep
 `preflight.enabled=true` for supported installations; disabling it bypasses
 both compatibility and upgrade-path checks.
 
