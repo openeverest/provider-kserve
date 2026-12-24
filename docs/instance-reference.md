@@ -682,8 +682,9 @@ models:
 | `uri` | string | Model location (`hf://`, `s3://`, `pvc://`, …). |
 | `gated` | bool | Optional. Marks a model that needs a HuggingFace token (see below). Gated entries get a `(gated)` suffix in the UI. |
 
-The default catalog ships a range of ungated models (including tiny, CPU-friendly ones such as
-SmolLM2 135M/360M, Qwen2.5 0.5B, and TinyLlama 1.1B) plus common gated models.
+The default catalog ships small models that run on CPU (SmolLM2, Qwen3 0.6B and 1.7B), GPU
+models labelled with the GPU memory they need at default settings, and a few gated models.
+Removing an entry does not affect Instances that already use it: they store the `uri`.
 
 > The UI resolves the dropdown from `spec.uiSchema.llm.modelCatalog` on the `Provider` CR
 > (there is no runtime ConfigMap lookup), which is why the catalog is rendered from Helm
@@ -716,13 +717,13 @@ loraAdapters:
 | `name` | string | Served adapter name (must differ from the base model name). |
 | `uri` | string | Adapter weights location (`hf://`, `s3://`, `pvc://`, …). |
 
-The default catalog ships a few tiny public HuggingFace LoRA adapters paired with
-models in the model list (SmolLM2-135M, Qwen2.5-0.5B). Replace with your own
+The default catalog ships a few tiny public HuggingFace LoRA adapters for SmolLM2-135M
+(in the model list) and Qwen2.5-0.5B (add it to the list to use them). Replace with your own
 adapters for production.
 
 #### Gated models (HuggingFace token)
 
-Gated models (Llama, Mistral, Gemma, …) require a HuggingFace token and prior access approval.
+Gated models (Llama, Gemma 3, …) require a HuggingFace token and prior access approval.
 Create a `Secret` holding the token — with an **`HF_TOKEN`** key — in the **same namespace as
 your `Instance`s**, before deploying them:
 
