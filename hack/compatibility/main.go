@@ -97,6 +97,9 @@ type valuesFile struct {
 	CPUProfile struct {
 		Image string `json:"image"`
 	} `json:"cpuProfile"`
+	LLMPresets struct {
+		Image string `json:"image"`
+	} `json:"llmPresets"`
 }
 
 type versionsFile struct {
@@ -192,6 +195,7 @@ func checkRepository(root string, matrix compatibilityMatrix) error {
 	values := readYAML[valuesFile](filepath.Join(root, "charts/provider-kserve/values.yaml"), &problems)
 	checkEqual(&problems, "kserveResources.kserve.version", values.KServeResources.KServe.Version, matrix.Current.KServe.Chart)
 	checkEqual(&problems, "kserveLlmisvcResources.kserve.version", values.KServeLLMResources.KServe.Version, matrix.Current.KServe.Chart)
+	checkEqual(&problems, "llmPresets.image", values.LLMPresets.Image, matrix.Current.KServe.GPURuntimeImage)
 	checkEqual(&problems, "cpuProfile.image", values.CPUProfile.Image, matrix.Current.KServe.CPURuntimeImage)
 
 	modules, err := moduleVersions(filepath.Join(root, "go.mod"))
@@ -215,9 +219,10 @@ func checkRepository(root string, matrix compatibilityMatrix) error {
 		filepath.Join(root, "charts/provider-kserve/files/kserve/clusterservingruntimes.yaml"),
 		matrix.Current.KServe.ControllerImage,
 	)
+	// _kserve-objects.tpl replaces this image; adjust it there if KServe moves on.
 	checkContains(&problems,
 		filepath.Join(root, "charts/provider-kserve/files/llmisvcconfigs/resources.yaml"),
-		"image: "+matrix.Current.KServe.GPURuntimeImage,
+		"image: ghcr.io/llm-d/llm-d-cuda:",
 	)
 	checkContains(&problems,
 		filepath.Join(root, "test/vars.sh"),

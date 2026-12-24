@@ -29,9 +29,16 @@ fit in GPU memory; auto lowers it to what fits. It comes before
 VLLM_ADDITIONAL_ARGS and the container args, so either can override it. */}}
 {{- $args := "${VLLM_ADDITIONAL_ARGS} \\\n" }}
 {{- $autoArgs := printf "--max-model-len=auto %s" $args }}
-{{ .Files.Get "files/llmisvcconfigs/resources.yaml" | replace "namespace: kserve\n" $ns | replace $args $autoArgs }}
+{{- /* The presets name llm-d-cuda, which llm-d no longer publishes. Unlike it, the
+vLLM image defaults to root, which runAsNonRoot rejects, so set its vllm user. */}}
+{{- $cuda := "(?s)image: ghcr\\.io/llm-d/llm-d-cuda:\\S+(.*?\n)( +)runAsNonRoot: true\n" }}
+{{- $vllm := printf "image: %s${1}${2}runAsNonRoot: true\n" .Values.llmPresets.image }}
+{{- if not (include "provider-kserve.isOpenShift" .) }}
+{{- $vllm = printf "%s${2}runAsUser: 2000\n" $vllm }}
+{{- end }}
+{{ regexReplaceAll $cuda (.Files.Get "files/llmisvcconfigs/resources.yaml") $vllm | replace "namespace: kserve\n" $ns | replace $args $autoArgs }}
 ---
-{{ .Files.Get "files/llmisvcconfigs/worker-pipeline-parallel.yaml" | replace "namespace: kserve\n" $ns | replace $args $autoArgs }}
+{{ regexReplaceAll $cuda (.Files.Get "files/llmisvcconfigs/worker-pipeline-parallel.yaml") $vllm | replace "namespace: kserve\n" $ns | replace $args $autoArgs }}
 {{- if .Values.cpuProfile.enabled }}
 ---
 apiVersion: serving.kserve.io/v1alpha2

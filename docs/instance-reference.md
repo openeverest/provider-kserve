@@ -64,13 +64,14 @@ For models that do not fit on one node, see [Serve a model that does not fit on 
 <!-- BEGIN GENERATED: versions -->
 | Version bundle | Default | llmEngine (vLLM) | predictor (KServe) |
 |---|---|---|---|
-| `0.21` | ✅ | `0.26.0` | `0.21.0` |
-| `0.20` | | `0.26.0` | `0.21.0` |
+| `0.21` | ✅ | `0.34.0` | `0.21.0` |
+| `0.20` | | `0.34.0` | `0.21.0` |
 
 One set of KServe controllers is installed by the chart. `0.20` is kept only so Instances
 created before the KServe v0.21 upgrade (which froze that name) keep reconciling; they run on
-0.21. The llmEngine version is the vLLM in the bundled GPU presets' runtime image
-(`ghcr.io/llm-d/llm-d-cuda:v0.9.0`). The CPU profile runs its own build, `cpuProfile.image`.
+0.21. The llmEngine version is the vLLM in the GPU presets' image, `llmPresets.image` in the
+chart values. The CPU profile runs its own build, `cpuProfile.image`.
+vLLM `0.26.0` also stays listed so Instances that name it keep working; they run on `0.34.0` too.
 <!-- END GENERATED: versions -->
 
 Source of truth: [definition/versions.yaml](../definition/versions.yaml).

@@ -202,7 +202,7 @@ models:
     uri: "hf://Qwen/Qwen3-1.7B"
   # --- GPU models. The label gives the GPU memory needed with default settings;
   # split it over several GPUs with gpuCount and tensorParallelSize. The 48 GB
-  # figure is an estimate; on 2x20 GB that model needs lower limits. ---
+  # figures are estimates; on 2x20 GB those models need lower limits. ---
   - label: "Granite 4.2 3B (20 GB GPU)"
     uri: "hf://ibm-granite/granite-4.2-3b"
   - label: "Qwen3 4B (20 GB GPU)"
@@ -213,12 +213,20 @@ models:
     uri: "hf://ibm-granite/granite-4.2-8b-fp8"
   - label: "Ministral 3 8B Instruct (20 GB GPU)"
     uri: "hf://mistralai/Ministral-3-8B-Instruct-2512"
+  - label: "Gemma 4 E2B Instruct (20 GB GPU)"
+    uri: "hf://google/gemma-4-E2B-it"
+  - label: "Gemma 4 E4B Instruct (20 GB GPU)"
+    uri: "hf://google/gemma-4-E4B-it"
   - label: "Qwen3.5 9B (40 GB GPU)"
     uri: "hf://Qwen/Qwen3.5-9B"
   - label: "Qwen3 14B (40 GB GPU)"
     uri: "hf://Qwen/Qwen3-14B"
   - label: "Ministral 3 14B Instruct (40 GB GPU)"
     uri: "hf://mistralai/Ministral-3-14B-Instruct-2512"
+  - label: "Gemma 4 12B Instruct (40 GB GPU)"
+    uri: "hf://google/gemma-4-12B-it"
+  - label: "GLM 4.6V Flash (48 GB GPU)"
+    uri: "hf://zai-org/GLM-4.6V-Flash"
   - label: "Qwen3.8 27B FP8 (48 GB GPU)"
     uri: "hf://Qwen/Qwen3.8-27B-FP8"
   # --- OCI model images (modelcars) from Red Hat's public modelcar catalog ---
@@ -593,6 +601,10 @@ kserveRuntimeConfigs:
 llmPresets:
   # -- Render the LLMInferenceServiceConfig presets into the release namespace
   enabled: true
+  # -- vLLM image of the GPU presets, used instead of the one KServe pins. It runs
+  # as user 2000 (on OpenShift, as the user the cluster assigns). Changing it
+  # restarts running GPU models.
+  image: vllm/vllm-openai:v0.34.0
 
 # -- CPU compute profile. Renders an extra `kserve-config-llm-cpu`
 # `LLMInferenceServiceConfig` into the release namespace that overrides the
@@ -605,6 +617,8 @@ cpuProfile:
   enabled: true
   # -- CPU-capable vLLM image used by the CPU profile. The bundled GPU presets
   # use a CUDA image that cannot run on CPU nodes, so this must be a CPU build.
+  # Older than the GPU engine: on CPUs without AVX-512, the first request after a
+  # start takes about twice as long on v0.34.0.
   image: vllm/vllm-openai-cpu:v0.31.0
   # -- Default vLLM args applied to the CPU profile's model-server container.
   # These keep vLLM CPU within a modest node: cap the startup memory reservation
