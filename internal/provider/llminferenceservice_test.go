@@ -869,8 +869,10 @@ func TestBuildLLMInferenceServiceGPUCount(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got.Spec.Template != nil {
-			if _, ok := got.Spec.Template.Containers[0].Resources.Limits[nvidiaGPUResource]; ok {
-				t.Fatal("cpu profile must not request a GPU")
+			for _, container := range got.Spec.Template.Containers {
+				if _, ok := container.Resources.Limits[nvidiaGPUResource]; ok {
+					t.Fatal("cpu profile must not request a GPU")
+				}
 			}
 		}
 	})
@@ -941,7 +943,7 @@ func TestApplyStorageInitializerOverrides(t *testing.T) {
 		{name: "home without resources", params: components.VllmCustomSpec{ModelURI: "hf://org/model"}, home: "/tmp", wantInit: true},
 		{name: "hf model", params: components.VllmCustomSpec{ModelURI: "hf://org/model"}, res: res, wantInit: true},
 		{name: "s3 model with prefill", params: components.VllmCustomSpec{ModelURI: "s3://bucket/model"}, res: res, prefill: true, wantInit: true},
-		{name: "not configured", params: components.VllmCustomSpec{ModelURI: "hf://org/model"}},
+		{name: "not configured", params: components.VllmCustomSpec{ModelURI: "hf://org/model"}, wantInit: true},
 		{name: "pvc model", params: components.VllmCustomSpec{ModelURI: "pvc://claim/model"}, res: res},
 		{name: "oci model", params: components.VllmCustomSpec{ModelURI: "oci://registry/model"}, res: res},
 		{name: "storage initializer disabled", params: components.VllmCustomSpec{ModelURI: "hf://org/model", DisableStorageInitializer: ptr.To(true)}, res: res},
@@ -972,8 +974,12 @@ func TestApplyStorageInitializerOverrides(t *testing.T) {
 				if got == nil {
 					t.Fatalf("missing storage-initializer override in %#v", pod)
 				}
-				if tt.home != "" && !slices.Equal(got.Env, []corev1.EnvVar{{Name: "HOME", Value: tt.home}}) {
-					t.Fatalf("env = %v, want HOME=%s", got.Env, tt.home)
+				wantEnv := []corev1.EnvVar{{Name: "HF_HUB_DISABLE_XET", Value: "1"}}
+				if tt.home != "" {
+					wantEnv = append(wantEnv, corev1.EnvVar{Name: "HOME", Value: tt.home})
+				}
+				if !slices.Equal(got.Env, wantEnv) {
+					t.Fatalf("env = %v, want %v", got.Env, wantEnv)
 				}
 				if tt.res == nil {
 					continue

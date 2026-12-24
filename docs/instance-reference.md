@@ -1033,11 +1033,11 @@ or an admission policy on the namespace.
 
 `llmEngine.parameters.engine` exposes the vLLM settings people change most, as the **Engine
 Tuning** section in the UI. Each set field becomes one `vllm serve` flag; empty fields keep
-vLLM's defaults.
+vLLM's defaults, except `maxModelLen`.
 
 | Field | vLLM flag | Notes |
 |---|---|---|
-| `maxModelLen` | `--max-model-len` | Context length in tokens. Lowering it is the usual fix when the model does not fit in GPU memory. |
+| `maxModelLen` | `--max-model-len` | Context length in tokens. Empty on a GPU uses the model's maximum, or the longest context that fits in GPU memory if that is less. Set it to get a fixed length. |
 | `gpuMemoryUtilization` | `--gpu-memory-utilization` | Fraction in (0, 1] of GPU memory vLLM may claim. Host memory on the CPU profile. |
 | `maxNumSeqs` | `--max-num-seqs` | Sequences batched per iteration. |
 | `dtype` | `--dtype` | `auto`, `half`, `float16`, `bfloat16`, `float` or `float32`. |

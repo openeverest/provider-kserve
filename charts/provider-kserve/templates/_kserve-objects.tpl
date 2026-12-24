@@ -24,9 +24,14 @@ serving.kserve.io/v1alpha2 (the storage version), so no conversion webhook runs.
 {{- define "provider-kserve.kserveObjects" -}}
 {{- $ns := printf "namespace: %s\n" .Release.Namespace }}
 {{- if .Values.llmPresets.enabled }}
-{{ .Files.Get "files/llmisvcconfigs/resources.yaml" | replace "namespace: kserve\n" $ns }}
+{{- /* Without --max-model-len, vLLM exits when the model's full context does not
+fit in GPU memory; auto lowers it to what fits. It comes before
+VLLM_ADDITIONAL_ARGS and the container args, so either can override it. */}}
+{{- $args := "${VLLM_ADDITIONAL_ARGS} \\\n" }}
+{{- $autoArgs := printf "--max-model-len=auto %s" $args }}
+{{ .Files.Get "files/llmisvcconfigs/resources.yaml" | replace "namespace: kserve\n" $ns | replace $args $autoArgs }}
 ---
-{{ .Files.Get "files/llmisvcconfigs/worker-pipeline-parallel.yaml" | replace "namespace: kserve\n" $ns }}
+{{ .Files.Get "files/llmisvcconfigs/worker-pipeline-parallel.yaml" | replace "namespace: kserve\n" $ns | replace $args $autoArgs }}
 {{- if .Values.cpuProfile.enabled }}
 ---
 apiVersion: serving.kserve.io/v1alpha2
@@ -76,10 +81,13 @@ spec:
 {{- with .Values.storageInitializer.resources }}
 {{- $_ := set $csc.spec.container "resources" (mergeOverwrite (deepCopy $csc.spec.container.resources) .) }}
 {{- end }}
+{{- /* Xet downloads buffer gigabytes in memory; the provider sets the same for llm models. */}}
+{{- $env := list (dict "name" "HF_HUB_DISABLE_XET" "value" "1") }}
 {{- if include "provider-kserve.isOpenShift" . }}
 {{- /* The assigned user has no home directory, and Hugging Face downloads cache under $HOME. */}}
-{{- $_ := set $csc.spec.container "env" (list (dict "name" "HOME" "value" "/tmp")) }}
+{{- $env = append $env (dict "name" "HOME" "value" "/tmp") }}
 {{- end }}
+{{- $_ := set $csc.spec.container "env" $env }}
 {{ toYaml $csc }}
 {{- end }}
 {{- end }}
