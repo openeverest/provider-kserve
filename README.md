@@ -267,6 +267,10 @@ when the tagged commit is not stamped with the tag's version.
   and specs, workloads, connection Secrets, serving endpoints, CRDs, shared objects, and
   presets after each transition, verifies deletion, and checks that user Helm values
   survive.
+- **Published chart** — [.github/workflows/published-chart.yaml](.github/workflows/published-chart.yaml)
+  installs the latest published chart with the documented command and the latest
+  cert-manager every Monday, then serves the sklearn model. It catches upstream releases
+  that break an install, which the pinned workflows cannot see.
 - **E2E tests** — chainsaw suites under [test/e2e/](test/e2e/) exercise real predictor
   serving and the CPU `SmolLM2-135M-Instruct` vLLM path. The LLM suite uses a pinned
   Hugging Face revision, reads the connection Secret, verifies `/v1/models` and chat

@@ -1,0 +1,97 @@
+name: Published Chart
+
+# Installs the latest published chart the way the documentation says to, with
+# the latest cert-manager. The other workflows pin their dependencies, so they
+# cannot see a new upstream release breaking an install.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Chart version to test (latest release when empty)
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/published-chart.yaml
+
+permissions:
+  contents: read
+
+env:
+  K3D_VERSION: v5.8.3
+  CHAINSAW_VERSION: v0.2.15
+
+jobs:
+  install:
+    name: Install the published chart and serve a model
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v4
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Helm
+        uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
+
+      - name: Install k3d and chainsaw
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/k3d-io/k3d/${K3D_VERSION}/install.sh" \
+            | TAG="${K3D_VERSION}" bash
+          go install "github.com/kyverno/chainsaw@${CHAINSAW_VERSION}"
+
+      - name: Create k3d cluster
+        run: make k3d-cluster-up
+
+      # cert-manager is not pinned, on purpose. OpenEverest is the release the
+      # published chart is stamped for, so there is no version to keep in sync.
+      - name: Install cert-manager and OpenEverest
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          openeverest_version="$(helm show chart \
+            oci://ghcr.io/openeverest/charts/provider-kserve \
+            ${VERSION:+--version "$VERSION"} \
+            | yq -e '.annotations."openeverest.io/contract-version"')"
+          helm repo add jetstack https://charts.jetstack.io
+          helm repo add openeverest https://openeverest.github.io/helm-charts/
+          helm repo update
+          helm install cert-manager jetstack/cert-manager \
+            --namespace cert-manager --create-namespace \
+            --set crds.enabled=true \
+            --wait --timeout 10m
+          helm install everest-core openeverest/openeverest \
+            --namespace everest-system --create-namespace \
+            --devel --version "$openeverest_version" \
+            --wait --timeout 10m
+
+      - name: Install the published provider
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          helm install provider-kserve \
+            oci://ghcr.io/openeverest/charts/provider-kserve \
+            --namespace everest-system \
+            ${VERSION:+--version "$VERSION"}
+          helm list -A
+
+      - name: Serve a model
+        run: |
+          . ./test/vars.sh
+          chainsaw test --config ./test/e2e/.chainsaw.yaml ./test/e2e/predictor-sklearn
+
+      - name: Dump diagnostics
+        if: failure()
+        run: |
+          helm list -A || true
+          kubectl logs -n everest-system job/provider-kserve-preflight || true
+          kubectl get pods -A -o wide || true
+          kubectl get instances,inferenceservices -A -o wide || true
+          kubectl get events -A --sort-by='.lastTimestamp' | tail -50 || true
+          kubectl logs -n everest-system -l app.kubernetes.io/name=provider-kserve --tail=200 --all-containers || true
