@@ -47,6 +47,8 @@ lifecycle work is delegated to the KServe controllers. Everything is created in
 KServe's **Standard** mode (plain Deployments plus HPA, no Knative dependency); KServe
 formerly called this mode `RawDeployment`.
 
+See the generated [provider reference](docs/reference.md) for versions, topologies and parameters.
+
 ## Compatibility
 
 Releases and their changelogs are on

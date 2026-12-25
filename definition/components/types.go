@@ -239,9 +239,11 @@ type VllmCustomSpec struct {
 	// loraAdapters catalog (LORA_ADAPTER_CATALOG env on the provider).
 	LoraDeployment string `json:"loraDeployment,omitempty"`
 
-	// LoraSlot1..3 hold catalog adapter names chosen in the UI (empty = unused).
+	// LoraSlot1 selects the first catalog adapter. Empty leaves the slot unused.
 	LoraSlot1 string `json:"loraSlot1,omitempty"`
+	// LoraSlot2 selects the second catalog adapter. Empty leaves the slot unused.
 	LoraSlot2 string `json:"loraSlot2,omitempty"`
+	// LoraSlot3 selects the third catalog adapter. Empty leaves the slot unused.
 	LoraSlot3 string `json:"loraSlot3,omitempty"`
 
 	// MinReplicas is the WVA autoscaling floor for the decode workload.

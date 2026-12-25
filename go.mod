@@ -9,6 +9,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	k8s.io/api v0.37.4
 	k8s.io/apimachinery v0.37.4
+	k8s.io/apiextensions-apiserver v0.37.4
 	k8s.io/client-go v0.37.4
 	k8s.io/utils v0.0.0-20260707023825-cf1189d6abe3
 	knative.dev/pkg v0.0.0-20260120122510-4a022ed9999a
@@ -152,7 +153,6 @@ require (
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	helm.sh/helm/v3 v3.22.2 // indirect
-	k8s.io/apiextensions-apiserver v0.37.4 // indirect
 	k8s.io/apiserver v0.37.4 // indirect
 	k8s.io/component-base v0.37.4 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
