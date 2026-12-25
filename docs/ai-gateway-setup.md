@@ -226,16 +226,15 @@ highly available Redis/Valkey in production: counters are lost if it restarts.
 
 ## 7. Model download memory
 
-KServe's storage initializer, which downloads `hf://` and `s3://` models, is
-limited to 1 GiB of memory by default and is OOM-killed on multi-GB downloads
-(seen with Qwen3 0.6B and 1.7B). Raise it for all llm Instances in
-`values.yaml` and upgrade:
+The storage initializer, which downloads `hf://` and `s3://` models, is limited
+to 4 GiB of memory by the chart. If it is still OOM-killed, or to speed it up
+with more CPU, change it for all llm Instances in `values.yaml` and upgrade:
 
 ```yaml
 storageInitializer:
   resources:
     limits:
-      memory: 4Gi
+      memory: 8Gi
       cpu: "2"
 ```
 

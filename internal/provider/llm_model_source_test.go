@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,6 +109,38 @@ func TestBuildLLMOCIModel(t *testing.T) {
 		// would remain as an image-less init container and break the pod.
 		if inits := got.Spec.Template.InitContainers; len(inits) != 0 {
 			t.Fatalf("init containers = %v, want none", inits)
+		}
+	})
+
+	t.Run("only modelcar vLLM containers get a user name", func(t *testing.T) {
+		for uri, want := range map[string]bool{
+			"oci://quay.io/org/model:v1":        true,
+			"oci+native://quay.io/org/model:v1": false,
+			"hf://org/model":                    false,
+		} {
+			for _, profile := range []string{"gpu", "cpu"} {
+				params := components.VllmCustomSpec{ModelURI: uri, ComputeProfile: profile}
+				if profile == "gpu" {
+					params.PipelineParallelSize = ptr.To(int32(2))
+					params.WorkerCount = ptr.To(int32(1))
+				}
+				got, err := buildLLMInferenceService(llmContext(t, nil, params, llm.LlmTopologyParameters{}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				pods := []*corev1.PodSpec{got.Spec.Template}
+				if profile == "gpu" {
+					pods = append(pods, got.Spec.Worker)
+				}
+				for _, pod := range pods {
+					has := pod != nil && slices.ContainsFunc(pod.Containers, func(c corev1.Container) bool {
+						return c.Name == "main" && slices.Contains(c.Env, corev1.EnvVar{Name: "USER", Value: "vllm"})
+					})
+					if has != want {
+						t.Errorf("%s on %s: USER set = %t, want %t", uri, profile, has, want)
+					}
+				}
+			}
 		}
 	})
 

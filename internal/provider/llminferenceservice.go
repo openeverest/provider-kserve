@@ -3,6 +3,7 @@ package provider
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -829,6 +830,7 @@ func buildLLMInferenceService(c *controller.Context) (*kservev1alpha2.LLMInferen
 		return nil, err
 	}
 	applyStorageInitializerOverrides(&spec, params, storageInitResources, common.StorageInitializerHome())
+	applyModelcarUser(&spec, params.ModelURI)
 	applyImagePullSecret(&spec, effectiveRegistrySecret(params.Credentials, params.ImagePullSecret, params.ModelURI))
 	applyServiceAccount(&spec, serviceAccountName)
 
@@ -898,11 +900,13 @@ func applyLLMScheduling(pod *corev1.PodSpec, policy *commonv1alpha1.SchedulingPo
 }
 
 // applyStorageInitializerOverrides sets the storage-initializer resources and
-// home directory in every pod KServe downloads the model into. Only hf:// and
+// home directory in every pod KServe downloads the model into, and turns off
+// Hugging Face Xet downloads: KServe enables their high-performance mode, which
+// buffers over 16 GiB in memory for large models. Only hf:// and
 // s3:// models get it: for other schemes KServe adds no storage-initializer of
 // its own, so the override would remain as an image-less init container.
 func applyStorageInitializerOverrides(spec *kservev1alpha2.LLMInferenceServiceSpec, params components.VllmCustomSpec, res *corev1.ResourceRequirements, home string) {
-	if res == nil && home == "" || ptr.Deref(params.DisableStorageInitializer, false) {
+	if ptr.Deref(params.DisableStorageInitializer, false) {
 		return
 	}
 	if !strings.HasPrefix(params.ModelURI, "hf://") && !strings.HasPrefix(params.ModelURI, "s3://") {
@@ -911,12 +915,15 @@ func applyStorageInitializerOverrides(spec *kservev1alpha2.LLMInferenceServiceSp
 	if spec.Template == nil {
 		spec.Template = &corev1.PodSpec{}
 	}
-	override := corev1.Container{Name: storageInitializerContainerName}
+	override := corev1.Container{
+		Name: storageInitializerContainerName,
+		Env:  []corev1.EnvVar{{Name: "HF_HUB_DISABLE_XET", Value: "1"}},
+	}
 	if res != nil {
 		override.Resources = *res
 	}
 	if home != "" {
-		override.Env = []corev1.EnvVar{{Name: "HOME", Value: home}}
+		override.Env = append(override.Env, corev1.EnvVar{Name: "HOME", Value: home})
 	}
 	pods := []*corev1.PodSpec{spec.Template, spec.Worker}
 	if spec.Prefill != nil {
@@ -929,6 +936,38 @@ func applyStorageInitializerOverrides(spec *kservev1alpha2.LLMInferenceServiceSp
 		if pod != nil {
 			pod.InitContainers = append(pod.InitContainers, *override.DeepCopy())
 		}
+	}
+}
+
+// applyModelcarUser names the user of every vLLM container that serves an
+// oci:// model. KServe runs those as uid 1010, which the vLLM image has no
+// passwd entry for, and PyTorch looks the user name up at import, so vLLM
+// crashes with "getpwuid(): uid not found: 1010" unless USER is set.
+func applyModelcarUser(spec *kservev1alpha2.LLMInferenceServiceSpec, modelURI string) {
+	if !strings.HasPrefix(modelURI, ociScheme+"://") {
+		return
+	}
+	if spec.Template == nil {
+		spec.Template = &corev1.PodSpec{}
+	}
+	pods := []*corev1.PodSpec{spec.Template, spec.Worker}
+	if spec.Prefill != nil {
+		if spec.Prefill.Template == nil {
+			spec.Prefill.Template = &corev1.PodSpec{}
+		}
+		pods = append(pods, spec.Prefill.Template, spec.Prefill.Worker)
+	}
+	user := corev1.EnvVar{Name: "USER", Value: "vllm"}
+	for _, pod := range pods {
+		if pod == nil {
+			continue
+		}
+		i := slices.IndexFunc(pod.Containers, func(c corev1.Container) bool { return c.Name == "main" })
+		if i < 0 {
+			pod.Containers = append(pod.Containers, corev1.Container{Name: "main"})
+			i = len(pod.Containers) - 1
+		}
+		pod.Containers[i].Env = append(pod.Containers[i].Env, user)
 	}
 }
 

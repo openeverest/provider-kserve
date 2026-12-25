@@ -445,7 +445,7 @@ ui:
                   fieldParams:
                     label: Max context length
                     badge: tokens
-                    placeholder: Model maximum
+                    placeholder: Longest that fits
                     helperText: --max-model-len
                   validation:
                     min: 1

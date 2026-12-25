@@ -1836,7 +1836,7 @@ spec:
                         badge: tokens
                         helperText: --max-model-len
                         label: Max context length
-                        placeholder: Model maximum
+                        placeholder: Longest that fits
                       path: spec.components.llmEngine.parameters.engine.maxModelLen
                       uiType: number
                       validation:
