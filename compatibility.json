@@ -23,7 +23,7 @@
       "chart": "v0.21.0",
       "controllerImage": "v0.21.0",
       "defaultBundle": "0.21",
-      "gpuRuntimeImage": "ghcr.io/llm-d/llm-d-cuda:v0.9.0",
+      "gpuRuntimeImage": "vllm/vllm-openai:v0.34.0",
       "cpuRuntimeImage": "vllm/vllm-openai-cpu:v0.31.0"
     },
     "dependencies": [

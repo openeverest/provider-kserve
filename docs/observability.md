@@ -112,13 +112,12 @@ are LLM-specific signals you cannot get from generic pod metrics.
 |---|---|---|
 | `vllm:num_requests_running` | gauge | Requests actively decoding right now |
 | `vllm:num_requests_waiting` | gauge | Queued requests (backlog) — scale-up signal |
-| `vllm:gpu_cache_usage_perc` | gauge | KV-cache utilization (0–1); ~1.0 = memory-bound |
-| `vllm:cpu_cache_usage_perc` | gauge | CPU KV-cache utilization (CPU serving) |
+| `vllm:kv_cache_usage_perc` | gauge | KV-cache utilization (0–1); ~1.0 = memory-bound |
 | `vllm:prefix_cache_hits_total` / `_queries_total` | counter | Prefix-cache effectiveness (matters for gateway/EPP routing) |
 | `vllm:prompt_tokens_total` | counter | Input tokens processed — throughput & cost |
 | `vllm:generation_tokens_total` | counter | Output tokens generated — throughput & cost |
 | `vllm:time_to_first_token_seconds` | histogram | **TTFT** — perceived responsiveness |
-| `vllm:time_per_output_token_seconds` | histogram | **TPOT / inter-token latency** — streaming smoothness |
+| `vllm:inter_token_latency_seconds` | histogram | **TPOT / inter-token latency** — streaming smoothness |
 | `vllm:e2e_request_latency_seconds` | histogram | Full request latency |
 | `vllm:request_queue_time_seconds` | histogram | Time spent waiting before running |
 | `vllm:request_prefill_time_seconds` / `_decode_time_seconds` | histogram | Prefill vs decode split (llm-d disaggregated path) |
@@ -143,7 +142,7 @@ histogram_quantile(0.95, sum(rate(vllm:time_to_first_token_seconds_bucket[5m])) 
 vllm:num_requests_waiting
 
 # KV-cache saturation
-vllm:gpu_cache_usage_perc
+vllm:kv_cache_usage_perc
 ```
 
 ## Grafana dashboard

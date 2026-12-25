@@ -16,13 +16,17 @@
 
 componentTypes:
   vllm:
-    defaultVersion: "0.26.0"
+    defaultVersion: "0.34.0"
     versions:
-      # The vLLM in the bundled GPU presets' runtime image (llm-d v0.9.0 ships
-      # vLLM 0.26.0 as of KServe v0.21.0). The CPU profile runs its own build,
-      # cpuProfile.image in charts/provider-kserve/values.yaml.
+      # The vLLM in the GPU presets' image, llmPresets.image in
+      # charts/provider-kserve/values.yaml. The CPU profile runs its own build,
+      # cpuProfile.image there.
+      - version: "0.34.0"
+        image: vllm/vllm-openai:v0.34.0
+      # Instances can name a vLLM version, and the upgrade preflight blocks on a
+      # name that disappeared. Those from before 0.34.0 now run on 0.34.0.
       - version: "0.26.0"
-        image: ghcr.io/llm-d/llm-d-cuda:v0.9.0
+        image: vllm/vllm-openai:v0.34.0
   modelServer:
     defaultVersion: "0.21.0"
     versions:
@@ -38,11 +42,11 @@ defaultVersion: "0.21"
 versions:
   - name: "0.21"
     components:
-      llmEngine: "0.26.0"
+      llmEngine: "0.34.0"
       predictor: "0.21.0"
   # Instances created before the v0.21 upgrade froze "0.20" in status.version,
   # and the runtime fails them if the name disappears. They now run on 0.21.
   - name: "0.20"
     components:
-      llmEngine: "0.26.0"
+      llmEngine: "0.34.0"
       predictor: "0.21.0"

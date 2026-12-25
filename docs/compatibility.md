@@ -18,7 +18,7 @@ This document defines version compatibility. See [dependency ownership and insta
 | KServe charts/controllers | `v0.21.0` | exact chart pin |
 | Kubernetes | `1.32` – `1.37` | supported range; patch-level CI pin pending |
 | KServe default bundle | `0.21` | advertised in the Provider spec |
-| LLM GPU runtime | `ghcr.io/llm-d/llm-d-cuda:v0.9.0` | default GPU image |
+| LLM GPU runtime | `vllm/vllm-openai:v0.34.0` | default GPU image |
 | LLM CPU runtime | `vllm/vllm-openai-cpu:v0.31.0` | optional CPU profile |
 
 The supported range is based on KServe and Kubernetes API compatibility. Exact patch-level CI coverage is not yet pinned.
