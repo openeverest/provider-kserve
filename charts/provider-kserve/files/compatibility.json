@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "pre-alpha",
-  "currentProviderSeries": "0.8.x",
+  "currentProviderSeries": "0.9.x",
   "supportPolicy": {
     "summary": "No supported upgrade path exists before OpenEverest v2 GA.",
     "preGA": "Install the exact provider release documented for the selected OpenEverest release.",
@@ -9,7 +9,7 @@
     "testedVersusSupported": "Supported describes an intended compatibility contract. Tested means the repository has repeatable coverage for that combination."
   },
   "current": {
-    "providerSeries": "0.8.x",
+    "providerSeries": "0.9.x",
     "openEverest": "v2.0.0-alpha.2",
     "providerSDK": "v0.5.0",
     "kubernetes": {
@@ -118,6 +118,14 @@
     ]
   },
   "releases": [
+    {
+      "provider": "0.9.x",
+      "openEverest": "2.0.0-alpha.2",
+      "kserve": "v0.21.0",
+      "kubernetes": "1.32-1.37",
+      "status": "pre-alpha",
+      "notes": "GPU LLM Instances run vLLM 0.34.0 (it was 0.26.0). The upgrade restarts them once and pulls a new image of about 10 GB."
+    },
     {
       "provider": "0.8.x",
       "openEverest": "2.0.0-alpha.2",

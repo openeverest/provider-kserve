@@ -11,7 +11,7 @@ This document defines version compatibility. See [dependency ownership and insta
 
 | Component | Version or range | Status |
 |---|---|---|
-| provider-kserve | `0.8.x` | pre-alpha |
+| provider-kserve | `0.9.x` | pre-alpha |
 | OpenEverest | `v2.0.0-alpha.2` | exact provider pin |
 | provider-sdk | `v0.5.0` | exact provider pin |
 | KServe API module | `v0.21.0-rc1` | exact provider pin |
@@ -47,6 +47,7 @@ Supported describes an intended compatibility contract. Tested means the reposit
 
 | provider-kserve | OpenEverest | KServe | Kubernetes | Status |
 |---|---|---|---|---|
+| `0.9.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.37` | pre-alpha |
 | `0.8.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.37` | pre-alpha |
 | `0.7.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.36` | pre-alpha |
 | `0.6.x` | `2.0.0-alpha.1` | `v0.21.0` | `1.32-1.36` | pre-alpha |
@@ -56,6 +57,7 @@ Supported describes an intended compatibility contract. Tested means the reposit
 | `0.2.0-0.2.2` | `>=2.0.0-dev.2` | `v0.21.0-rc1` | `1.30-1.36` | pre-alpha |
 | `0.1.x` | `>=2.0.0-dev.2` | `v0.20.0` | `1.30-1.34` | pre-alpha |
 
+- **0.9.x:** GPU LLM Instances run vLLM 0.34.0 (it was 0.26.0). The upgrade restarts them once and pulls a new image of about 10 GB.
 - **0.8.x:** Breaking: gateway models have no token quota unless tokenLimitPerHour is set (it was 1000 per hour). Responses may take up to requestTimeoutSeconds, 3600 by default (it was 60 seconds). A model whose autoscaling cannot scale reports Ready=False. 0.8.0 refuses to install on Kubernetes 1.37 or with a cert-manager other than v1.16.2; use 0.8.1 or later.
 - **0.7.x:** The chart is stamped for contract 2.0.0-alpha.2: Helm refuses to install it on an OpenEverest that does not serve that contract, and the provider waits unready until one does.
 - **0.6.x:** Monitoring contract, ClusterInstancePresets, and fact-based Instance status require the exact core release.
