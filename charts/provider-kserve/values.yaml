@@ -200,39 +200,36 @@ models:
     uri: "hf://Qwen/Qwen3-0.6B"
   - label: "Qwen3 1.7B"
     uri: "hf://Qwen/Qwen3-1.7B"
-  # --- Larger ungated models (GPU recommended) ---
-  - label: "Qwen3 4B"
+  # --- GPU models. The label gives the GPU memory needed with default settings;
+  # split it over several GPUs with gpuCount and tensorParallelSize. The 48 GB
+  # figure is an estimate; on 2x20 GB that model needs lower limits. ---
+  - label: "Granite 4.2 3B (20 GB GPU)"
+    uri: "hf://ibm-granite/granite-4.2-3b"
+  - label: "Qwen3 4B (20 GB GPU)"
     uri: "hf://Qwen/Qwen3-4B"
-  - label: "Qwen3 8B"
-    uri: "hf://Qwen/Qwen3-8B"
-  - label: "Qwen3 14B"
+  - label: "Qwen3.5 4B (20 GB GPU)"
+    uri: "hf://Qwen/Qwen3.5-4B"
+  - label: "Granite 4.2 8B FP8 (20 GB GPU)"
+    uri: "hf://ibm-granite/granite-4.2-8b-fp8"
+  - label: "Ministral 3 8B Instruct (20 GB GPU)"
+    uri: "hf://mistralai/Ministral-3-8B-Instruct-2512"
+  - label: "Qwen3.5 9B (40 GB GPU)"
+    uri: "hf://Qwen/Qwen3.5-9B"
+  - label: "Qwen3 14B (40 GB GPU)"
     uri: "hf://Qwen/Qwen3-14B"
-  - label: "Qwen3 32B"
-    uri: "hf://Qwen/Qwen3-32B"
-  - label: "Qwen3 30B-A3B (MoE)"
-    uri: "hf://Qwen/Qwen3-30B-A3B"
-  - label: "Phi-4 Mini Instruct"
-    uri: "hf://microsoft/Phi-4-mini-instruct"
-  - label: "Phi-4"
-    uri: "hf://microsoft/phi-4"
-  - label: "Mistral Small 24B Instruct"
-    uri: "hf://mistralai/Mistral-Small-24B-Instruct-2501"
-  - label: "DeepSeek-R1 Distill Qwen 7B"
-    uri: "hf://deepseek-ai/DeepSeek-R1-Distill-Qwen-7B"
+  - label: "Ministral 3 14B Instruct (40 GB GPU)"
+    uri: "hf://mistralai/Ministral-3-14B-Instruct-2512"
+  - label: "Qwen3.8 27B FP8 (48 GB GPU)"
+    uri: "hf://Qwen/Qwen3.8-27B-FP8"
   # --- OCI model images (modelcars) from Red Hat's public modelcar catalog ---
   # The kubelet pulls the image once per node and caches it, so restarts and
-  # new replicas on that node skip the download. See "OCI model images" in the
-  # README for building your own.
-  - label: "TinyLlama 1.1B Chat (OCI image)"
-    uri: "oci://quay.io/redhat-ai-services/modelcar-catalog:tinyllama-1.1b-chat-v1.0"
-  - label: "Granite 3.3 2B Instruct (OCI image)"
+  # new replicas on that node skip the download. See "OCI model images" in
+  # docs/instance-reference.md for building your own.
+  - label: "Granite 3.3 2B Instruct (OCI image, 20 GB GPU)"
     uri: "oci://quay.io/redhat-ai-services/modelcar-catalog:granite-3.3-2b-instruct"
-  - label: "Qwen2.5 7B Instruct (OCI image)"
-    uri: "oci://quay.io/redhat-ai-services/modelcar-catalog:qwen2.5-7b-instruct"
+  - label: "gpt-oss 20B (OCI image, 20 GB GPU)"
+    uri: "oci://quay.io/redhat-ai-services/modelcar-catalog:gpt-oss-20b"
   # --- Gated models (require a HuggingFace token + access approval) ---
-  - label: "Llama 4 Scout 17B-16E Instruct"
-    uri: "hf://meta-llama/Llama-4-Scout-17B-16E-Instruct"
-    gated: true
   - label: "Gemma 3 4B Instruct"
     uri: "hf://google/gemma-3-4b-it"
     gated: true
