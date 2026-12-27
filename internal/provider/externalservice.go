@@ -7,8 +7,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/internal/common"
 )
@@ -24,13 +24,13 @@ func externalServiceName(instance string) string {
 }
 
 // resolveServiceType prefers the topology-level externalAccess choice, then the
-// component's service.serviceType, then ClusterIP.
+// component's service.type, then ClusterIP.
 func resolveServiceType(topologyType corev1.ServiceType, spec *corev1alpha1.Service) corev1.ServiceType {
 	if topologyType != "" {
 		return topologyType
 	}
-	if spec != nil && spec.ServiceType != "" {
-		return spec.ServiceType
+	if spec != nil && spec.Type != "" {
+		return spec.Type
 	}
 	return corev1.ServiceTypeClusterIP
 }
@@ -77,8 +77,8 @@ func buildExternalService(c *controller.Context, spec *corev1alpha1.Service, svc
 		},
 	}
 
-	if svcType == corev1.ServiceTypeLoadBalancer && spec != nil && spec.LoadBalancerService != nil {
-		svc.Spec.LoadBalancerSourceRanges = spec.LoadBalancerService.SourceRanges.NormalizedSourceRanges()
+	if svcType == corev1.ServiceTypeLoadBalancer && spec != nil {
+		svc.Spec.LoadBalancerSourceRanges = spec.LoadBalancerSourceRanges.NormalizedSourceRanges()
 	}
 
 	return svc

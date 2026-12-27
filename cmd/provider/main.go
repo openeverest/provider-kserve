@@ -9,8 +9,8 @@ import (
 
 	ctrl "sigs.k8s.io/controller-runtime"
 
-	runtimepreflight "github.com/openeverest/openeverest/v2/provider-runtime/preflight"
-	"github.com/openeverest/openeverest/v2/provider-runtime/reconciler"
+	runtimepreflight "github.com/openeverest/openeverest/provider-runtime/v2/preflight"
+	"github.com/openeverest/openeverest/provider-runtime/v2/reconciler"
 
 	"github.com/openeverest/provider-kserve/internal/clusterpreflight"
 	"github.com/openeverest/provider-kserve/internal/provider"

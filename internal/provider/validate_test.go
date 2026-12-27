@@ -19,9 +19,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller/validationtest"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller/validationtest"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/definition/topologies/llm"
@@ -183,9 +183,9 @@ func TestValidate(t *testing.T) {
 			name:    "llm ExternalName service",
 			fixture: llmFixture,
 			mutate: component(common.ComponentLlmEngine, func(c *corev1alpha1.ComponentSpec) {
-				c.Service = &corev1alpha1.Service{ServiceType: "ExternalName"}
+				c.Service = &corev1alpha1.Service{Type: "ExternalName"}
 			}),
-			want: []string{"spec.components[llmEngine].service.serviceType"},
+			want: []string{"spec.components[llmEngine].service.type"},
 		},
 		{
 			name:    "unknown llm external access",
@@ -337,9 +337,9 @@ func TestValidate(t *testing.T) {
 			name:    "predictor ExternalName service",
 			fixture: predictorFixture,
 			mutate: component(common.ComponentPredictor, func(c *corev1alpha1.ComponentSpec) {
-				c.Service = &corev1alpha1.Service{ServiceType: "ExternalName"}
+				c.Service = &corev1alpha1.Service{Type: "ExternalName"}
 			}),
-			want: []string{"spec.components[predictor].service.serviceType"},
+			want: []string{"spec.components[predictor].service.type"},
 		},
 		{
 			name:    "unknown predictor external access",

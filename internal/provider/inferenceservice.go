@@ -26,9 +26,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/kserve/kserve/pkg/constants"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/contract"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	"github.com/openeverest/openeverest/api/v2/contract"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/definition/topologies/predictor"
@@ -220,10 +220,10 @@ func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
 		}
 	}
 	if comp.Service != nil {
-		switch comp.Service.ServiceType {
+		switch comp.Service.Type {
 		case "", corev1.ServiceTypeClusterIP, corev1.ServiceTypeLoadBalancer, corev1.ServiceTypeNodePort:
 		default:
-			errs = append(errs, field.NotSupported(predictorPath.Child("service", "serviceType"), comp.Service.ServiceType, []corev1.ServiceType{
+			errs = append(errs, field.NotSupported(predictorPath.Child("service", "type"), comp.Service.Type, []corev1.ServiceType{
 				corev1.ServiceTypeClusterIP, corev1.ServiceTypeLoadBalancer, corev1.ServiceTypeNodePort,
 			}))
 		}

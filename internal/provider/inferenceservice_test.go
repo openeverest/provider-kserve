@@ -16,10 +16,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/contract"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	"github.com/openeverest/openeverest/api/v2/contract"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/definition/topologies/predictor"
@@ -247,9 +247,9 @@ func TestValidatePredictorExternalAccess(t *testing.T) {
 	}{
 		{name: "defaults"},
 		{name: "load balancer", topo: predictor.PredictorTopologyParameters{ExternalAccess: predictor.ExternalAccessLoadBalancer}},
-		{name: "node port service type", service: &corev1alpha1.Service{ServiceType: corev1.ServiceTypeNodePort}},
+		{name: "node port service type", service: &corev1alpha1.Service{Type: corev1.ServiceTypeNodePort}},
 		{name: "unknown externalAccess", topo: predictor.PredictorTopologyParameters{ExternalAccess: "Ingress"}, wantErr: true},
-		{name: "external name service type", service: &corev1alpha1.Service{ServiceType: corev1.ServiceTypeExternalName}, wantErr: true},
+		{name: "external name service type", service: &corev1alpha1.Service{Type: corev1.ServiceTypeExternalName}, wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -273,11 +273,11 @@ func TestPredictorServiceType(t *testing.T) {
 		want    corev1.ServiceType
 	}{
 		{name: "defaults to ClusterIP", want: corev1.ServiceTypeClusterIP},
-		{name: "component service type", service: &corev1alpha1.Service{ServiceType: corev1.ServiceTypeNodePort}, want: corev1.ServiceTypeNodePort},
+		{name: "component service type", service: &corev1alpha1.Service{Type: corev1.ServiceTypeNodePort}, want: corev1.ServiceTypeNodePort},
 		{
 			name:    "externalAccess wins over the component service type",
 			topo:    predictor.PredictorTopologyParameters{ExternalAccess: predictor.ExternalAccessClusterIP},
-			service: &corev1alpha1.Service{ServiceType: corev1.ServiceTypeLoadBalancer},
+			service: &corev1alpha1.Service{Type: corev1.ServiceTypeLoadBalancer},
 			want:    corev1.ServiceTypeClusterIP,
 		},
 	}

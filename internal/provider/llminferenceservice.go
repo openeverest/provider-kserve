@@ -17,9 +17,9 @@ import (
 
 	kservev1alpha2 "github.com/kserve/kserve/pkg/apis/serving/v1alpha2"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/definition/topologies/llm"
@@ -106,10 +106,10 @@ func validateLLM(in *corev1alpha1.Instance) field.ErrorList {
 	}
 	errs = append(errs, validateEngine(params.Engine, paramsPath.Child("engine"))...)
 	if comp.Service != nil {
-		switch comp.Service.ServiceType {
+		switch comp.Service.Type {
 		case "", corev1.ServiceTypeClusterIP, corev1.ServiceTypeLoadBalancer, corev1.ServiceTypeNodePort:
 		default:
-			errs = append(errs, field.NotSupported(llmEnginePath.Child("service", "serviceType"), comp.Service.ServiceType, []corev1.ServiceType{
+			errs = append(errs, field.NotSupported(llmEnginePath.Child("service", "type"), comp.Service.Type, []corev1.ServiceType{
 				corev1.ServiceTypeClusterIP, corev1.ServiceTypeLoadBalancer, corev1.ServiceTypeNodePort,
 			}))
 		}

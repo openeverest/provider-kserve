@@ -202,8 +202,8 @@ func checkRepository(root string, matrix compatibilityMatrix) error {
 	if err != nil {
 		return err
 	}
-	checkModule(&problems, modules, "github.com/openeverest/openeverest/v2", matrix.Current.OpenEverest)
-	checkModule(&problems, modules, "github.com/openeverest/provider-sdk", matrix.Current.ProviderSDK)
+	checkModule(&problems, modules, "github.com/openeverest/openeverest/api/v2", matrix.Current.OpenEverest)
+	checkModule(&problems, modules, "github.com/openeverest/openeverest/provider-sdk/v2", matrix.Current.OpenEverest)
 	checkModule(&problems, modules, "github.com/kserve/kserve", matrix.Current.KServe.APIModule)
 
 	catalog := readYAML[versionsFile](filepath.Join(root, "definition/versions.yaml"), &problems)
