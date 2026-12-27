@@ -32,7 +32,7 @@ type PredictorTopologyParameters struct {
 	// ExternalAccess is the client access path: ClusterIP, LoadBalancer,
 	// NodePort, or EnvoyAIGateway (embedding models and custom containers
 	// that serve the OpenAI or TypeSafe API, through the provider's shared
-	// Gateway). When set it takes precedence over predictor.service.serviceType.
+	// Gateway). When set it takes precedence over predictor.service.type.
 	ExternalAccess string `json:"externalAccess,omitempty"`
 
 	// NetworkPolicy controls direct ingress to the predictor workload pods.
@@ -95,7 +95,7 @@ func (t PredictorTopologyParameters) UsesAIGateway() bool {
 }
 
 // ResolvedServiceType returns the Kubernetes Service type implied by
-// ExternalAccess. Empty means "defer to predictor.service.serviceType".
+// ExternalAccess. Empty means "defer to predictor.service.type".
 func (t PredictorTopologyParameters) ResolvedServiceType() corev1.ServiceType {
 	switch t.ExternalAccess {
 	case ExternalAccessLoadBalancer:

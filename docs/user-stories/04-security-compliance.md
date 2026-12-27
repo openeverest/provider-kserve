@@ -157,9 +157,8 @@ only approved callers or CIDRs can reach it.
 components:
   llmEngine:
     service:
-      serviceType: LoadBalancer
-      loadBalancerService:
-        sourceRanges: [10.0.0.0/8]
+      type: LoadBalancer
+      loadBalancerSourceRanges: [10.0.0.0/8]
 ```
 
 For in-cluster callers, use `networkPolicy.mode: gatewayOnly` (see 4.1).

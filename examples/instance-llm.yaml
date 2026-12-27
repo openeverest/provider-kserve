@@ -55,12 +55,11 @@ spec:
       # ClusterIP (default) keeps it in-cluster; LoadBalancer/NodePort create
       # an extra Service fronting the model pods.
       service:
-        serviceType: ClusterIP
+        type: ClusterIP
         # annotations:
         #   service.beta.kubernetes.io/aws-load-balancer-internal: "true"
-        # loadBalancerService:
-        #   sourceRanges:
-        #     - 10.0.0.0/8
+        # loadBalancerSourceRanges:
+        #   - 10.0.0.0/8
       resources:
         requests:
           cpu: "4"

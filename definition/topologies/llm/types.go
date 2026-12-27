@@ -32,7 +32,7 @@ const (
 type LlmTopologyParameters struct {
 	// ExternalAccess is the client access path shown in the Routing UI:
 	// ClusterIP, LoadBalancer, NodePort, or EnvoyAIGateway. When set it takes
-	// precedence over EnableAIGateway and llmEngine.service.serviceType.
+	// precedence over EnableAIGateway and llmEngine.service.type.
 	ExternalAccess string `json:"externalAccess,omitempty"`
 
 	// NetworkPolicy controls direct ingress to the model workload pods.
@@ -134,7 +134,7 @@ func (t LlmTopologyParameters) UsesAIGateway() bool {
 }
 
 // ResolvedServiceType returns the Kubernetes Service type implied by
-// ExternalAccess. Empty means "defer to llmEngine.service.serviceType".
+// ExternalAccess. Empty means "defer to llmEngine.service.type".
 func (t LlmTopologyParameters) ResolvedServiceType() corev1.ServiceType {
 	switch t.ExternalAccess {
 	case ExternalAccessLoadBalancer:
