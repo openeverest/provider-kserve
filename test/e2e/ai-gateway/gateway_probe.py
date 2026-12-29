@@ -40,13 +40,13 @@ def key_secret(name, instance, key_id, key, owner_kind="user", owner_name=None,
                state=None, expires_at=None):
     inst = json.loads(kubectl("get", f"instance/{instance}", "-o", "json"))
     annotations = {
-        "openeverest.io/ai-gateway-key-id": key_id,
-        "openeverest.io/ai-gateway-models": f"{NS}/{instance}",
+        "kserve.providers.openeverest.io/ai-gateway-key-id": key_id,
+        "kserve.providers.openeverest.io/ai-gateway-models": f"{NS}/{instance}",
     }
     if state is not None:
-        annotations["openeverest.io/ai-gateway-key-state"] = state
+        annotations["kserve.providers.openeverest.io/ai-gateway-key-state"] = state
     if expires_at is not None:
-        annotations["openeverest.io/ai-gateway-key-expires-at"] = expires_at
+        annotations["kserve.providers.openeverest.io/ai-gateway-key-expires-at"] = expires_at
     return {
         "apiVersion": "v1",
         "kind": "Secret",
@@ -54,9 +54,9 @@ def key_secret(name, instance, key_id, key, owner_kind="user", owner_name=None,
             "name": name,
             "namespace": NS,
             "labels": {
-                "openeverest.io/ai-gateway-key": "true",
-                "openeverest.io/ai-gateway-key-owner-kind": owner_kind,
-                "openeverest.io/ai-gateway-key-owner-name": owner_name or name,
+                "kserve.providers.openeverest.io/ai-gateway-key": "true",
+                "kserve.providers.openeverest.io/ai-gateway-key-owner-kind": owner_kind,
+                "kserve.providers.openeverest.io/ai-gateway-key-owner-name": owner_name or name,
                 "app.kubernetes.io/managed-by": "provider-kserve-e2e",
             },
             "annotations": annotations,
@@ -232,7 +232,7 @@ def main():
         kubectl(
             "patch", "secret/e2e-alpha-key", "--type=merge", "-p",
             '{"metadata":{"annotations":'
-            '{"openeverest.io/ai-gateway-key-state":"revoked"}}}',
+            '{"kserve.providers.openeverest.io/ai-gateway-key-state":"revoked"}}}',
         )
         gw.expect(OPEN, alpha_key, 401)
         gw.expect(OPEN, beta_key, 200, attempts=5)

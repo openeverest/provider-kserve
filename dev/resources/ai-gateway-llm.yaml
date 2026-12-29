@@ -22,7 +22,7 @@ metadata:
   namespace: __NAMESPACE__
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: llm
     parameters:

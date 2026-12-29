@@ -153,7 +153,7 @@ func TestBuildGatewayAuthPolicy(t *testing.T) {
 	t.Run("denies everything without keys", func(t *testing.T) {
 		policy := buildGatewayAuthPolicy("gw-api-keys", "gw", "gw-ns", nil)
 		labels := policy.GetLabels()
-		if labels[managedByLabel] != common.ProviderName ||
+		if labels[managedByLabel] != common.ControllerName ||
 			labels["core.openeverest.io/provider"] != common.ProviderName {
 			t.Fatalf("policy labels = %v", labels)
 		}
@@ -193,7 +193,7 @@ func TestBuildGatewayCredentialsOwnershipLabels(t *testing.T) {
 
 	credentials := buildGatewayCredentials("gw-api-keys", "gw-ns", "placeholder", nil)
 	labels := credentials.GetLabels()
-	if labels[managedByLabel] != common.ProviderName ||
+	if labels[managedByLabel] != common.ControllerName ||
 		labels["core.openeverest.io/provider"] != common.ProviderName ||
 		labels[gatewayCredentialsLabel] != "true" {
 		t.Fatalf("credentials labels = %v", labels)

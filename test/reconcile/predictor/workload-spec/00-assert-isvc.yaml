@@ -17,7 +17,7 @@ spec:
         whenUnsatisfiable: ScheduleAnyway
         labelSelector:
           matchLabels:
-            core.openeverest.io/provider: provider-kserve
+            core.openeverest.io/provider: kserve
             core.openeverest.io/instance: test-predictor-workload
             core.openeverest.io/component: predictor
     model:

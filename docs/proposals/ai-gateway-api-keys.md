@@ -67,13 +67,13 @@ metadata:
   name: <instance>-ai-gateway-key          # legacy provider key; consumers select by label
   namespace: <instance-namespace>
   labels:
-    openeverest.io/ai-gateway-key: "true"                 # selector for the renderer (and Authorino later)
-    openeverest.io/ai-gateway-key-owner-kind: instance    # writers may use user | team | application
-    openeverest.io/ai-gateway-key-owner-name: <instance>
+    kserve.providers.openeverest.io/ai-gateway-key: "true"                 # selector for the renderer (and Authorino later)
+    kserve.providers.openeverest.io/ai-gateway-key-owner-kind: instance    # writers may use user | team | application
+    kserve.providers.openeverest.io/ai-gateway-key-owner-name: <instance>
     app.kubernetes.io/managed-by: provider-kserve
   annotations:
-    openeverest.io/ai-gateway-key-id: <key-id>            # stable, not secret; forwarded to backends and metrics
-    openeverest.io/ai-gateway-models: <ns>/<instance>     # comma-separated Instance refs this key may call
+    kserve.providers.openeverest.io/ai-gateway-key-id: <key-id>            # stable, not secret; forwarded to backends and metrics
+    kserve.providers.openeverest.io/ai-gateway-models: <ns>/<instance>     # comma-separated Instance refs this key may call
   ownerReferences: [<Instance>]                           # v1: garbage-collected with the Instance
 stringData:
   api_key: oe_sk_<base64url(32 random bytes)>
@@ -129,7 +129,7 @@ and needs no conflict handling.
 
 **Inputs**
 
-- All key Secrets labeled `openeverest.io/ai-gateway-key=true`, in all
+- All key Secrets labeled `kserve.providers.openeverest.io/ai-gateway-key=true`, in all
   namespaces, read through the cached client. The provider runtime already
   caches Secrets cluster-wide for the connection Secret, so this adds no new
   informer.
@@ -350,11 +350,11 @@ and RBAC boundary:
 
 | Field | Requirement |
 |---|---|
-| Label `openeverest.io/ai-gateway-key` | `"true"` |
-| Annotation `openeverest.io/ai-gateway-key-id` | `^k_[a-z0-9]+$`, unique in the cluster, and random so others can't predict it. |
-| Annotation `openeverest.io/ai-gateway-models` | Instance refs `<ns>/<instance>` in **the Secret's own namespace**. Refs to other namespaces are dropped (3.3). |
+| Label `kserve.providers.openeverest.io/ai-gateway-key` | `"true"` |
+| Annotation `kserve.providers.openeverest.io/ai-gateway-key-id` | `^k_[a-z0-9]+$`, unique in the cluster, and random so others can't predict it. |
+| Annotation `kserve.providers.openeverest.io/ai-gateway-models` | Instance refs `<ns>/<instance>` in **the Secret's own namespace**. Refs to other namespaces are dropped (3.3). |
 | Data `api_key` | The key value, unique in the cluster |
-| Labels `openeverest.io/ai-gateway-key-owner-kind` and `-owner-name` | Who the key belongs to (`instance`, `user`, ...), for listing and auditing. The renderer ignores them. |
+| Labels `kserve.providers.openeverest.io/ai-gateway-key-owner-kind` and `-owner-name` | Who the key belongs to (`instance`, `user`, ...), for listing and auditing. The renderer ignores them. |
 
 Envoy rejects the whole `SecurityPolicy`, and answers 500 on every route of
 the Gateway, when two credentials share an ID or a value. So among the keys
@@ -451,7 +451,7 @@ second key Secret for the same owner, then expire or delete the old one.
 
 | Today (Envoy Gateway) | Kuadrant |
 |---|---|
-| Aggregated Secret + `apiKeyAuth` | `AuthPolicy` API key identity selecting `openeverest.io/ai-gateway-key=true` in all namespaces, with credentials taken from `Authorization` and prefix `Bearer` |
+| Aggregated Secret + `apiKeyAuth` | `AuthPolicy` API key identity selecting `kserve.providers.openeverest.io/ai-gateway-key=true` in all namespaces, with credentials taken from `Authorization` and prefix `Bearer` |
 | One `authorization` rule per key | `AuthPolicy` rule using the key's `ai-gateway-models` annotation and the requested model |
 | Forwarded `x-openeverest-key-id` | Identity metadata (`auth.identity.metadata.annotations[...]`), injected as the same header so metrics keep working |
 | `BackendTrafficPolicy` token limit | `TokenRateLimitPolicy` per key ID or tier |

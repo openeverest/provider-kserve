@@ -11,5 +11,5 @@ kind: ValidatingWebhookConfiguration
 metadata:
   name: provider-kserve.openeverest.io
 webhooks:
-  - name: instances.provider-kserve.openeverest.io
+  - name: instances.kserve.openeverest.io
     failurePolicy: Ignore

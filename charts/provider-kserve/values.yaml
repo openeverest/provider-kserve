@@ -98,7 +98,7 @@ affinity: {}
 
 provider:
   # -- The name to register for the Provider custom resource
-  name: provider-kserve
+  name: kserve
   # -- Short identifier for the provider, used in resource names
   # This appears in preset names (e.g., '<shortName>-smollm-cpu') and can be
   # used in other contexts where a short concise provider identifier is needed.

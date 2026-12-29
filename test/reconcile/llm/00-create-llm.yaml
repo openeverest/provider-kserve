@@ -6,7 +6,7 @@ metadata:
   name: test-kserve-llm
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: llm
   components:

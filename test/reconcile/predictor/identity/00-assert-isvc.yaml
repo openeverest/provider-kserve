@@ -4,7 +4,7 @@ metadata:
   name: test-predictor-identity
   labels:
     cost-center: ml
-    core.openeverest.io/provider: provider-kserve
+    core.openeverest.io/provider: kserve
   annotations:
     example.com/owner: ml-platform
     serving.kserve.io/deploymentMode: Standard

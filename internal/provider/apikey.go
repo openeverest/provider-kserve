@@ -15,6 +15,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+
+	"github.com/openeverest/provider-kserve/internal/common"
 )
 
 // The credential Secret layout follows Authorino's API key format (api_key
@@ -23,14 +25,14 @@ import (
 const (
 	aiGatewayKeySecretSuffix = "-ai-gateway-key"
 
-	aiGatewayKeyLabel               = "openeverest.io/ai-gateway-key"
-	aiGatewayKeyOwnerKindLabel      = "openeverest.io/ai-gateway-key-owner-kind"
-	aiGatewayKeyOwnerNameLabel      = "openeverest.io/ai-gateway-key-owner-name"
-	aiGatewayKeyIDAnnotation        = "openeverest.io/ai-gateway-key-id"
-	aiGatewayKeyStateAnnotation     = "openeverest.io/ai-gateway-key-state"
-	aiGatewayKeyExpiresAtAnnotation = "openeverest.io/ai-gateway-key-expires-at"
+	aiGatewayKeyLabel               = common.PrivateKeyPrefix + "ai-gateway-key"
+	aiGatewayKeyOwnerKindLabel      = common.PrivateKeyPrefix + "ai-gateway-key-owner-kind"
+	aiGatewayKeyOwnerNameLabel      = common.PrivateKeyPrefix + "ai-gateway-key-owner-name"
+	aiGatewayKeyIDAnnotation        = common.PrivateKeyPrefix + "ai-gateway-key-id"
+	aiGatewayKeyStateAnnotation     = common.PrivateKeyPrefix + "ai-gateway-key-state"
+	aiGatewayKeyExpiresAtAnnotation = common.PrivateKeyPrefix + "ai-gateway-key-expires-at"
 	// Comma-separated <namespace>/<instance> refs the key may call.
-	aiGatewayModelsAnnotation = "openeverest.io/ai-gateway-models"
+	aiGatewayModelsAnnotation = common.PrivateKeyPrefix + "ai-gateway-models"
 	aiGatewayKeyDataKey       = "api_key"
 
 	aiGatewayKeyOwnerKindInstance = "instance"

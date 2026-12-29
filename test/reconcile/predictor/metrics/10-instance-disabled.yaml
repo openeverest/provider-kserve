@@ -4,7 +4,7 @@ metadata:
   name: test-predictor-metrics
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: predictor
     parameters:
