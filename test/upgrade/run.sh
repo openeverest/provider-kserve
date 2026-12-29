@@ -16,6 +16,25 @@ kserve_version="$(jq -r '.current.kserve.chart' "$root/compatibility.json")"
 snapshot_dir="$(mktemp -d)"
 trap 'rm -f "$snapshot_dir"/*; rmdir "$snapshot_dir"' EXIT
 
+# provider_name prints the Provider a chart registers (values provider.name).
+provider_name() {
+  helm show values "$@" |
+    awk '/^provider:/ { p = 1; next } p && /^[^ #]/ { exit } p && /^  name:/ { print $2; exit }'
+}
+
+candidate_provider="$(provider_name "$candidate_chart")"
+baseline_provider="$(provider_name oci://ghcr.io/openeverest/charts/provider-kserve --version "$baseline_version")"
+test -n "$candidate_provider"
+test -n "$baseline_provider"
+# Renaming the Provider (provider-kserve to kserve before OpenEverest 2.0)
+# has no upgrade path: Instances name the Provider in spec.providerRef, so
+# users reinstall. Until the baseline is a release with the candidate's name
+# there is no upgrade to test.
+if [[ "$baseline_provider" != "$candidate_provider" ]]; then
+  echo "::notice::Skipping the upgrade test: released $baseline_version registers Provider $baseline_provider, the candidate registers $candidate_provider; a Provider rename has no upgrade path. Set UPGRADE_BASELINE_VERSION to a release that registers $candidate_provider."
+  exit 0
+fi
+
 snapshot_instance() {
   local instance=$1
   kubectl -n "$fixture_namespace" get "instance/$instance" -o json |
@@ -108,7 +127,7 @@ assert_provider_object_labels() {
     "llminferenceservice/$llm_instance_name" \
     "llminferenceserviceconfig/${llm_instance_name}-config"; do
     kubectl -n "$fixture_namespace" get "$resource" -o json |
-      jq -e --arg provider provider-kserve \
+      jq -e --arg provider "$candidate_provider" \
         --arg instance "$(cut -d/ -f2 <<<"$resource" | sed -E 's/-config$//')" \
         '.metadata.labels["app.kubernetes.io/managed-by"] == "everest" and
          .metadata.labels["app.kubernetes.io/instance"] == $instance and
@@ -117,7 +136,7 @@ assert_provider_object_labels() {
 }
 
 assert_shared_object_labels() {
-  local selector="core.openeverest.io/provider=provider-kserve,app.kubernetes.io/managed-by=Helm"
+  local selector="core.openeverest.io/provider=$candidate_provider,app.kubernetes.io/managed-by=Helm"
   kubectl get clusterservingruntime,clusterstoragecontainer \
     -l "$selector" -o json |
     jq -e '.items | length > 0 and all(.[]; .metadata.labels["app.kubernetes.io/name"] == "provider-kserve")' \
@@ -173,7 +192,7 @@ snapshot_shared_objects() {
     -o json | jq -S '[.items[] | {name: .metadata.name, uid: .metadata.uid}] | sort_by(.name)' \
     > "$snapshot_dir/llm-presets.json"
   kubectl get clusterinstancepreset \
-    -o json | jq -S '[.items[] | select(.spec.providerRef.name == "provider-kserve") | {name: .metadata.name, spec}] | sort_by(.name)' \
+    -o json | jq -S --arg provider "$candidate_provider" '[.items[] | select(.spec.providerRef.name == $provider) | {name: .metadata.name, spec}] | sort_by(.name)' \
     > "$snapshot_dir/presets.json"
 }
 
@@ -401,7 +420,7 @@ snapshot_shared_objects
 cmp "$snapshot_dir/shared-objects-recovery-before.json" "$snapshot_dir/shared-objects.json"
 cmp "$snapshot_dir/llm-presets-recovery-before.json" "$snapshot_dir/llm-presets.json"
 kubectl get clusterinstancepreset -o json |
-  jq -e '[.items[] | select(.spec.providerRef.name == "provider-kserve")] | length == 0' \
+  jq -e --arg provider "$candidate_provider" '[.items[] | select(.spec.providerRef.name == $provider)] | length == 0' \
     >/dev/null
 snapshot_crds > "$snapshot_dir/crds-uninstalled.json"
 cmp "$snapshot_dir/crds-recovery-before.json" "$snapshot_dir/crds-uninstalled.json"

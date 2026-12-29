@@ -9,7 +9,7 @@ metadata:
   name: gw-quota
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: predictor
     parameters:
@@ -39,7 +39,7 @@ metadata:
   name: gw-open
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: predictor
     parameters:
@@ -68,7 +68,7 @@ metadata:
   name: gw-slow
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: predictor
     parameters:

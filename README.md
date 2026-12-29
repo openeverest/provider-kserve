@@ -41,7 +41,7 @@ flowchart LR
     P -->|status, endpoints| I
 ```
 
-The provider watches `Instance` resources whose `spec.providerRef.name` is `provider-kserve`,
+The provider watches `Instance` resources whose `spec.providerRef.name` is `kserve`,
 and reports workload health back onto `Instance.status`. It never manages pods directly — all
 lifecycle work is delegated to the KServe controllers. Everything is created in
 KServe's **Standard** mode (plain Deployments plus HPA, no Knative dependency); KServe
@@ -103,7 +103,7 @@ KServe supports), so this provider manages no persistent volumes and has no back
    topology:
 
    ```bash
-   kubectl get provider provider-kserve
+   kubectl get provider kserve
    ```
 
 The chart installs the KServe controllers, runtimes, CRD bootstrap hook, and
@@ -122,7 +122,7 @@ metadata:
   name: llama-31-8b
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: llm
   components:
@@ -167,7 +167,7 @@ Complete manifests are in [examples/](examples/):
 - [Compatibility matrix](docs/compatibility.md)
 
 The provider definition is the API source of truth. Inspect the installed schemas with
-`kubectl get provider provider-kserve -o yaml`, or read [definition/](definition/).
+`kubectl get provider kserve -o yaml`, or read [definition/](definition/).
 
 
 ## Development

@@ -31,7 +31,7 @@ import (
 const (
 	gatewayAuthControllerName = "ai-gateway-auth"
 	gatewayAuthSuffix         = "-api-keys"
-	gatewayCredentialsLabel   = "openeverest.io/ai-gateway-credentials"
+	gatewayCredentialsLabel   = common.PrivateKeyPrefix + "ai-gateway-credentials"
 	// gatewayPlaceholderClientID keeps apiKeyAuth valid when no keys exist. It
 	// has no authorization rule, so it can never reach a model.
 	gatewayPlaceholderClientID = "placeholder"
@@ -386,7 +386,7 @@ func buildGatewayAuthPolicy(name, gatewayName, namespace string, keys []gatewayK
 
 func gatewayObjectLabels(extra ...string) map[string]string {
 	labels := map[string]string{
-		managedByLabel:                common.ProviderName,
+		managedByLabel:                common.ControllerName,
 		contract.ProviderLabel:        common.ProviderName,
 		"app.kubernetes.io/component": "ai-gateway-auth",
 	}

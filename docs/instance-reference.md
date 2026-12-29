@@ -7,7 +7,7 @@ This page describes the KServe provider `llm` and `predictor` topologies, versio
 Verify that the provider registered itself:
 
 ```bash
-kubectl get providers.core.openeverest.io provider-kserve
+kubectl get providers.core.openeverest.io kserve
 ```
 
 Create an instance:
@@ -19,7 +19,7 @@ metadata:
   name: llama-31-8b
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: llm
   components:
@@ -81,7 +81,7 @@ Source of truth: [definition/versions.yaml](../definition/versions.yaml).
 - **Chart values:** [charts/provider-kserve/values.yaml](../charts/provider-kserve/values.yaml)
 - **Instance parameters:** per-component and per-topology `parameters` schemas, defined under
   [definition/](../definition/) and published on the `Provider` resource
-  (`kubectl get provider provider-kserve -o yaml`). The provider rejects an Instance that does
+  (`kubectl get provider kserve -o yaml`). The provider rejects an Instance that does
   not match them, and the UI checks the form against them as you type.
 
 ### `llmEngine` (vllm) parameters
@@ -409,7 +409,7 @@ and cannot save the section. Convert them once (needs `jq`):
 
 ```bash
 kubectl get instances.core.openeverest.io -A -o json | jq -c '.items[]
-  | select(.spec.providerRef.name == "provider-kserve")
+  | select(.spec.providerRef.name == "kserve")
   | {ns: .metadata.namespace, name: .metadata.name,
      p: ((.spec.topology.parameters // {}) | with_entries(select(
           (.key | IN("enableMetrics", "enableTracing", "enablePrefill"))
@@ -900,7 +900,7 @@ metadata:
   name: iris-custom
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: predictor
   components:

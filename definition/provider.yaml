@@ -2,7 +2,7 @@
 # Edit this file to add or remove components.
 # Run `make generate` after making changes.
 
-name: provider-kserve
+name: kserve
 components:
   # llmEngine wraps a KServe LLMInferenceService (vLLM). Used by the `llm` topology.
   llmEngine:

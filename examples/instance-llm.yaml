@@ -17,7 +17,7 @@ metadata:
 spec:
   # Provider reference.
   providerRef:
-    name: provider-kserve
+    name: kserve
 
   # High-level version bundle — selects a curated vLLM runtime version.
   # Omit to use the provider's default bundle.

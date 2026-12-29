@@ -140,13 +140,13 @@ helm template provider-kserve ./charts/provider-kserve \
 
 # Hook-applied shared objects are outside the Helm release manifest.
 kubectl get clusterservingruntime,clusterstoragecontainer \
-  -l core.openeverest.io/provider=provider-kserve
+  -l core.openeverest.io/provider=kserve
 kubectl get llminferenceserviceconfig -n everest-system \
-  -l core.openeverest.io/provider=provider-kserve
+  -l core.openeverest.io/provider=kserve
 
 # Instance-owned serving resources carry the OpenEverest ownership labels.
 kubectl get inferenceservice,llminferenceservice,service,secret -A \
-  -l core.openeverest.io/provider=provider-kserve
+  -l core.openeverest.io/provider=kserve
 ```
 
 The chart release and its bundled controllers, admission service, RBAC, and optional shared
@@ -282,8 +282,8 @@ kubectl logs -n everest-system deploy/provider-kserve -f
 |---|---|
 | `Instance` stuck in `Creating` | `kubectl describe instance <name>` conditions, then the provider logs |
 | No `Provider` resource in the cluster | Is the chart installed? Check the provider deployment logs |
-| `Instance` ignored entirely | `spec.providerRef.name` must be `provider-kserve` |
-| New provider pod running but never `Ready` | It waits until the installed OpenEverest supports this build: the Warning Event in `kubectl describe provider provider-kserve` says why |
+| `Instance` ignored entirely | `spec.providerRef.name` must be `kserve` |
+| New provider pod running but never `Ready` | It waits until the installed OpenEverest supports this build: the Warning Event in `kubectl describe provider kserve` says why |
 | `unsupported topology ""` | `spec.topology.type` is required — set `llm` or `predictor` |
 | `ConfigNotFound: kserve-config-llm-template` | The LLM presets are missing; keep `llmPresets.enabled=true` |
 | `predictor` instance has no runtime | Keep `kserveRuntimeConfigs.enabled=true`; check the `<release>-kserve-objects` hook Job logs |

@@ -11,8 +11,22 @@ import (
 )
 
 const (
-	// ProviderName is the canonical name of this provider.
-	ProviderName = "provider-kserve"
+	// ProviderName is the name of this provider's Provider custom resource:
+	// the spec.providerRef.name of every Instance it serves, and the prefix
+	// of its private label and annotation keys.
+	ProviderName = "kserve"
+
+	// ControllerName names this provider's controller where Kubernetes asks
+	// who wrote an object: its server-side apply field manager, which is the
+	// one provider-runtime's Context.Apply uses too, and the
+	// app.kubernetes.io/managed-by value of the gateway objects it renders.
+	// It is the repository, image and Deployment name, not the Provider's.
+	ControllerName = "provider-" + ProviderName
+
+	// PrivateKeyPrefix is the prefix of this provider's private label and
+	// annotation keys, the one provider-runtime's controller.PrivateKey
+	// builds.
+	PrivateKeyPrefix = ProviderName + ".providers.openeverest.io/"
 
 	// Component names — logical roles referenced by topologies and the
 	// Instance spec (spec.components.<name>).

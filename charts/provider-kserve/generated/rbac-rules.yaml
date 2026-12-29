@@ -137,7 +137,7 @@
 - apiGroups:
     - core.openeverest.io
   resourceNames:
-    - provider-kserve
+    - kserve
   resources:
     - providers/status
   verbs:

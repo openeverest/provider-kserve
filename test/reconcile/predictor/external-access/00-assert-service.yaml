@@ -5,7 +5,7 @@ metadata:
 spec:
   type: ($type)
   selector:
-    core.openeverest.io/provider: provider-kserve
+    core.openeverest.io/provider: kserve
     core.openeverest.io/instance: test-predictor-access
     core.openeverest.io/component: predictor
   ports:

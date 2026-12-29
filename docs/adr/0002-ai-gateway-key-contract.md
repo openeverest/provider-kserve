@@ -35,7 +35,11 @@ which leaves writers to infer the canonical lifecycle and ownership contract.
 ### Secret identity
 
 One Secret represents one API key. The Secret must be in the namespace that
-contains every model it names:
+contains every model it names. Its keys are private to this provider, so
+they sit under `kserve.providers.openeverest.io/`, the prefix of the
+`kserve` Provider; releases before the OpenEverest 2.0 rename used
+`openeverest.io/`, which core reserves for its own keys, and the provider no
+longer reads those:
 
 ```yaml
 apiVersion: v1
@@ -45,13 +49,13 @@ metadata:
   name: <writer-specific-name>
   namespace: <model-namespace>
   labels:
-    openeverest.io/ai-gateway-key: "true"
-    openeverest.io/ai-gateway-key-owner-kind: application
-    openeverest.io/ai-gateway-key-owner-name: invoice-service
+    kserve.providers.openeverest.io/ai-gateway-key: "true"
+    kserve.providers.openeverest.io/ai-gateway-key-owner-kind: application
+    kserve.providers.openeverest.io/ai-gateway-key-owner-name: invoice-service
     app.kubernetes.io/managed-by: <writer>
   annotations:
-    openeverest.io/ai-gateway-key-id: k_vy7...
-    openeverest.io/ai-gateway-models: team-a/chat,team-a/code
+    kserve.providers.openeverest.io/ai-gateway-key-id: k_vy7...
+    kserve.providers.openeverest.io/ai-gateway-models: team-a/chat,team-a/code
   ownerReferences:
     - <at least the Instance owner when the key is model-scoped>
 data:
@@ -60,11 +64,11 @@ data:
 
 | Field | Contract |
 |---|---|
-| `openeverest.io/ai-gateway-key=true` | Required selector. Other Secret records are ignored. |
-| `openeverest.io/ai-gateway-key-owner-kind` | Required producer metadata. Supported vocabulary: `instance`, `user`, `team`, or `application`. The renderer does not treat the owner as an OpenEverest user. |
-| `openeverest.io/ai-gateway-key-owner-name` | Required producer metadata. It must be a valid Kubernetes label value and identifies the owner within its kind. |
-| `openeverest.io/ai-gateway-key-id` | Required, stable, non-secret identity matching `^k_[a-z0-9]+$`. It must be random and unique among active keys. |
-| `openeverest.io/ai-gateway-models` | Required comma-separated `<namespace>/<instance>` refs, sorted and de-duplicated. Every ref must use the Secret's namespace. |
+| `kserve.providers.openeverest.io/ai-gateway-key=true` | Required selector. Other Secret records are ignored. |
+| `kserve.providers.openeverest.io/ai-gateway-key-owner-kind` | Required producer metadata. Supported vocabulary: `instance`, `user`, `team`, or `application`. The renderer does not treat the owner as an OpenEverest user. |
+| `kserve.providers.openeverest.io/ai-gateway-key-owner-name` | Required producer metadata. It must be a valid Kubernetes label value and identifies the owner within its kind. |
+| `kserve.providers.openeverest.io/ai-gateway-key-id` | Required, stable, non-secret identity matching `^k_[a-z0-9]+$`. It must be random and unique among active keys. |
+| `kserve.providers.openeverest.io/ai-gateway-models` | Required comma-separated `<namespace>/<instance>` refs, sorted and de-duplicated. Every ref must use the Secret's namespace. |
 | `data.api_key` | Required key material. It must be printable ASCII without spaces and unique among active keys. |
 | `app.kubernetes.io/managed-by` | Identifies the writer for update and deletion ownership. |
 | `ownerReferences` | Model-scoped writers should set the referenced `Instance` as owner. The exact reference is writer-owned. |
@@ -81,13 +85,13 @@ The legacy provider Secret remains canonical:
 metadata:
   name: <instance>-ai-gateway-key
   labels:
-    openeverest.io/ai-gateway-key: "true"
-    openeverest.io/ai-gateway-key-owner-kind: instance
-    openeverest.io/ai-gateway-key-owner-name: <instance>
+    kserve.providers.openeverest.io/ai-gateway-key: "true"
+    kserve.providers.openeverest.io/ai-gateway-key-owner-kind: instance
+    kserve.providers.openeverest.io/ai-gateway-key-owner-name: <instance>
     app.kubernetes.io/managed-by: provider-kserve
   annotations:
-    openeverest.io/ai-gateway-key-id: k_<16 base32 characters>
-    openeverest.io/ai-gateway-models: <namespace>/<instance>
+    kserve.providers.openeverest.io/ai-gateway-key-id: k_<16 base32 characters>
+    kserve.providers.openeverest.io/ai-gateway-models: <namespace>/<instance>
 data:
   api_key: <oe_sk_...>
 ```
@@ -101,8 +105,8 @@ M4.1 uses these optional annotations:
 
 | Annotation | Value |
 |---|---|
-| `openeverest.io/ai-gateway-key-state` | `active` or `revoked`; absent means `active` for legacy compatibility. |
-| `openeverest.io/ai-gateway-key-expires-at` | RFC 3339 UTC timestamp. At or after this instant the key is inactive. |
+| `kserve.providers.openeverest.io/ai-gateway-key-state` | `active` or `revoked`; absent means `active` for legacy compatibility. |
+| `kserve.providers.openeverest.io/ai-gateway-key-expires-at` | RFC 3339 UTC timestamp. At or after this instant the key is inactive. |
 
 The provider renderer consumes these fields on every reconciliation. Missing
 state is equivalent to `active`, and missing expiry is unbounded. A `revoked`

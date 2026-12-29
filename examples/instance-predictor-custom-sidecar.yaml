@@ -14,7 +14,7 @@ metadata:
   namespace: default
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: predictor
   components:

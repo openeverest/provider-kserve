@@ -4,7 +4,7 @@ metadata:
   name: test-predictor-identity
 spec:
   providerRef:
-    name: provider-kserve
+    name: kserve
   topology:
     type: predictor
   components:

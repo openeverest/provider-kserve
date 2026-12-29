@@ -20,7 +20,7 @@ package provider
 // this provider's Provider; keep resourceNames in sync with
 // common.ProviderName):
 // +kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions,resourceNames=providers.core.openeverest.io,verbs=get
-// +kubebuilder:rbac:groups=core.openeverest.io,resources=providers/status,resourceNames=provider-kserve,verbs=patch
+// +kubebuilder:rbac:groups=core.openeverest.io,resources=providers/status,resourceNames=kserve,verbs=patch
 
 // =============================================================================
 // PROVIDER-SPECIFIC RBAC — KServe serving resources.

@@ -11,7 +11,7 @@ import (
 // FieldOwner is the server-side apply field manager used by this provider.
 // It scopes ownership of the fields the provider declares so that fields
 // defaulted or managed by KServe's controllers and webhooks are left intact.
-const FieldOwner = ProviderName
+const FieldOwner = ControllerName
 
 // Apply reconciles a desired object using server-side apply.
 //
