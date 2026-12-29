@@ -184,6 +184,8 @@ func readEnvironment(ctx context.Context, cl client.Client) (environment, error)
 		crds[crd.GetName()] = crd
 	}
 
+	// Deployments are listed for the dependencies the chart can bundle or
+	// expects (KServe, cert-manager, the gateways, LWS), never for core.
 	deploymentList := &appsv1.DeploymentList{}
 	if err := cl.List(ctx, deploymentList); err != nil {
 		return environment{}, fmt.Errorf("listing Deployments: %w", err)
@@ -223,6 +225,16 @@ func checkKubernetesVersion(discoveryClient ServerVersioner, minimum, maximum st
 	return nil
 }
 
+// openEverestVersionLabel is the label the openeverest-crds chart puts on each
+// of core's CRDs with the release it installed. Core's raw CRD manifests
+// (api/crds) do not carry it, so CRDs applied with kubectl or GitOps lack it.
+const openEverestVersionLabel = "openeverest.io/version"
+
+// checkOpenEverest finds core through its CRDs: they exist in every install,
+// whatever namespace core runs in and whatever its Deployments are named. The
+// release is the openeverest.io/version label of the Provider CRD. A missing
+// label only warns: core works with CRDs applied without the chart, and a
+// release other than the tested one only warns too.
 func checkOpenEverest(env environment, matrix Matrix) []Issue {
 	var issues []Issue
 	for _, name := range []string{
@@ -236,26 +248,28 @@ func checkOpenEverest(env environment, matrix Matrix) []Issue {
 			})
 		}
 	}
-	deployments := deploymentsNamed(env.deployments, []string{"everest-controller", "everest-server"})
-	if len(deployments) == 0 {
-		issues = append(issues, Issue{
-			Severity: Error,
-			Message:  "OpenEverest controller Deployment everest-controller or everest-server is missing",
+	providers := env.crds["providers.core.openeverest.io"]
+	if providers == nil {
+		return issues
+	}
+	installed := providers.GetLabels()[openEverestVersionLabel]
+	if installed == "" {
+		return append(issues, Issue{
+			Severity: Warning,
+			Message: fmt.Sprintf(
+				"OpenEverest release is unknown: CRD providers.core.openeverest.io has no %s label, which only the openeverest-crds chart sets, so its CRDs were applied without the chart (for example with kubectl or GitOps); make sure OpenEverest is the tested version %s",
+				openEverestVersionLabel, matrix.Current.OpenEverest,
+			),
 		})
-	} else {
-		found := false
-		for i := range deployments {
-			if deploymentUsesVersion(&deployments[i], matrix.Current.OpenEverest) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			issues = append(issues, Issue{
-				Severity: Warning,
-				Message:  fmt.Sprintf("OpenEverest is not the tested version %s", matrix.Current.OpenEverest),
-			})
-		}
+	}
+	if strings.TrimPrefix(installed, "v") != strings.TrimPrefix(matrix.Current.OpenEverest, "v") {
+		issues = append(issues, Issue{
+			Severity: Warning,
+			Message: fmt.Sprintf(
+				"OpenEverest %s is not the tested version %s",
+				installed, matrix.Current.OpenEverest,
+			),
+		})
 	}
 	return issues
 }
