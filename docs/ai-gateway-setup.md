@@ -244,7 +244,7 @@ The provider applies it to every model pod it creates, so it survives
 ## 8. Deploy a model
 
 ```yaml
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: qwen-small

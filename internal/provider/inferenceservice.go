@@ -27,7 +27,7 @@ import (
 
 	"github.com/kserve/kserve/pkg/constants"
 	"github.com/openeverest/openeverest/api/v2/contract"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -172,7 +172,7 @@ func (s storageContainerSpec) supports(uri string) (bool, error) {
 }
 
 // validatePredictor checks the Instance spec for the predictor topology.
-func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
+func validatePredictor(in *oecorev1.Instance) field.ErrorList {
 	comp := in.Spec.Components[common.ComponentPredictor]
 	paramsPath := predictorPath.Child("parameters")
 
@@ -264,7 +264,7 @@ func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
 
 // validatePredictorMetadata rejects user labels and annotations that are
 // malformed or that would override keys the provider manages.
-func validatePredictorMetadata(in *corev1alpha1.Instance, params components.ModelServerCustomSpec, path *field.Path) field.ErrorList {
+func validatePredictorMetadata(in *oecorev1.Instance, params components.ModelServerCustomSpec, path *field.Path) field.ErrorList {
 	var errs field.ErrorList
 	reserved := providerLabelKeys(in)
 	for _, k := range slices.Sorted(maps.Keys(params.Labels)) {
@@ -371,7 +371,7 @@ func validateCustomContainer(params components.ModelServerCustomSpec, path *fiel
 
 // providerLabelKeys are the labels the provider puts on the InferenceService
 // and the predictor pods.
-func providerLabelKeys(in *corev1alpha1.Instance) map[string]struct{} {
+func providerLabelKeys(in *oecorev1.Instance) map[string]struct{} {
 	keys := map[string]struct{}{
 		contract.ProviderLabel:    {},
 		controller.InstanceLabel:  {},

@@ -16,7 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	kservev1alpha2 "github.com/kserve/kserve/pkg/apis/serving/v1alpha2"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -31,13 +31,13 @@ func TestMonitoringSourcesLLM(t *testing.T) {
 		name string
 		topo llm.LlmTopologyParameters
 		objs []client.Object
-		want []corev1alpha1.MetricsEndpoint
+		want []oecorev1.MetricsEndpoint
 	}{
 		{name: "nothing is published before the LLMInferenceService exists"},
 		{
 			name: "vLLM's endpoint on the workload pods",
 			objs: []client.Object{llmisvc},
-			want: []corev1alpha1.MetricsEndpoint{{
+			want: []oecorev1.MetricsEndpoint{{
 				Component: common.ComponentLlmEngine,
 				PodSelector: map[string]string{
 					controller.InstanceLabel:  "llama",
@@ -84,7 +84,7 @@ func TestMonitoringSourcesPredictor(t *testing.T) {
 		name string
 		topo predictor.PredictorTopologyParameters
 		objs []client.Object
-		want []corev1alpha1.MetricsEndpoint
+		want []oecorev1.MetricsEndpoint
 	}{
 		{name: "nothing is published before a predictor pod exists"},
 		{
@@ -97,7 +97,7 @@ func TestMonitoringSourcesPredictor(t *testing.T) {
 				metricsPortAnnotation: "8002",
 				metricsPathAnnotation: "/v2/metrics",
 			})},
-			want: []corev1alpha1.MetricsEndpoint{{
+			want: []oecorev1.MetricsEndpoint{{
 				Component:   common.ComponentPredictor,
 				PodSelector: selector,
 				Port:        intstr.FromInt32(8002),
@@ -108,7 +108,7 @@ func TestMonitoringSourcesPredictor(t *testing.T) {
 		{
 			name: "the path defaults to /metrics",
 			objs: []client.Object{pod("iris-a", map[string]string{metricsPortAnnotation: "8080"})},
-			want: []corev1alpha1.MetricsEndpoint{{
+			want: []oecorev1.MetricsEndpoint{{
 				Component:   common.ComponentPredictor,
 				PodSelector: selector,
 				Port:        intstr.FromInt32(8080),
@@ -125,7 +125,7 @@ func TestMonitoringSourcesPredictor(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cl := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(tc.objs...).Build()
-			c := predictorContext(t, cl, corev1alpha1.ComponentSpec{})
+			c := predictorContext(t, cl, oecorev1.ComponentSpec{})
 			c.Instance().Spec.Topology.Parameters = rawJSON(t, tc.topo)
 
 			got, err := (&Provider{}).MonitoringSources(c)
@@ -150,7 +150,7 @@ func TestDeleteLegacyPodMonitor(t *testing.T) {
 	mapper := meta.NewDefaultRESTMapper(nil)
 	mapper.Add(podMonitorGVK, meta.RESTScopeNamespace)
 	cl := fake.NewClientBuilder().WithScheme(testScheme(t)).WithRESTMapper(mapper).WithObjects(legacy).Build()
-	c := predictorContext(t, cl, corev1alpha1.ComponentSpec{})
+	c := predictorContext(t, cl, oecorev1.ComponentSpec{})
 
 	require.NoError(t, deleteLegacyPodMonitor(c))
 	err := cl.Get(context.Background(), client.ObjectKeyFromObject(legacy), legacy.DeepCopy())
@@ -158,5 +158,5 @@ func TestDeleteLegacyPodMonitor(t *testing.T) {
 	// Deleting again, and on a cluster without the PodMonitor CRD, is a no-op.
 	require.NoError(t, deleteLegacyPodMonitor(c))
 	noCRD := fake.NewClientBuilder().WithScheme(testScheme(t)).WithRESTMapper(meta.NewDefaultRESTMapper(nil)).Build()
-	require.NoError(t, deleteLegacyPodMonitor(predictorContext(t, noCRD, corev1alpha1.ComponentSpec{})))
+	require.NoError(t, deleteLegacyPodMonitor(predictorContext(t, noCRD, oecorev1.ComponentSpec{})))
 }

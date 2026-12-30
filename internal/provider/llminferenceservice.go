@@ -17,8 +17,8 @@ import (
 
 	kservev1alpha2 "github.com/kserve/kserve/pkg/apis/serving/v1alpha2"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -78,7 +78,7 @@ func workloadPodSelector(instance string) map[string]string {
 }
 
 // validateLLM checks the Instance spec for the llm topology.
-func validateLLM(in *corev1alpha1.Instance) field.ErrorList {
+func validateLLM(in *oecorev1.Instance) field.ErrorList {
 	comp := in.Spec.Components[common.ComponentLlmEngine]
 	paramsPath := llmEnginePath.Child("parameters")
 
@@ -886,7 +886,7 @@ func gpuRolloutStrategy() *kservev1alpha2.RolloutStrategy {
 // applyLLMScheduling places one LLM pod template the way predictor pods are
 // placed: the component's schedulingPolicy, plus a toleration for the taint
 // named after each GPU resource the pod requests.
-func applyLLMScheduling(pod *corev1.PodSpec, policy *commonv1alpha1.SchedulingPolicy, podLabels map[string]string, res *corev1.ResourceRequirements) {
+func applyLLMScheduling(pod *corev1.PodSpec, policy *commonv1.SchedulingPolicy, podLabels map[string]string, res *corev1.ResourceRequirements) {
 	if policy != nil {
 		pod.SchedulerName = policy.SchedulerName
 		pod.NodeSelector = policy.NodeSelector

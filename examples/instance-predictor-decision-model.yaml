@@ -21,7 +21,7 @@
 #                                  "criteria": {"billing": null, "shipping": null}}}}'
 #
 # OpenJev weights are CC BY-NC 4.0 (non-commercial); the helper is Apache 2.0.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: openjev

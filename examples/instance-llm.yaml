@@ -9,7 +9,7 @@
 #   3. KServe installed with the LLMInferenceService (v1alpha2) CRD
 #   4. Provider controller running
 #   5. GPU nodes available for the model
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: llama-3-1-8b

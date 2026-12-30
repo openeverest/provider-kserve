@@ -13,7 +13,7 @@ kubectl get providers.core.openeverest.io kserve
 Create an instance:
 
 ```yaml
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: llama-31-8b
@@ -894,7 +894,7 @@ provider parameter `storageURI`. Do not include `apiVersion`, `kind`, metadata, 
 For example, add batching, request logging, and a custom model-server probe:
 
 ```yaml
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: iris-custom

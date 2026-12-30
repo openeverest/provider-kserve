@@ -14,7 +14,7 @@
 #   4. Provider controller running
 #   5. The chart installed with llmPresets.enabled=true (the CPU profile layers
 #      onto the bundled presets)
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: qwen-0-5b-cpu

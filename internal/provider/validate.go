@@ -26,7 +26,7 @@ var (
 // the Instance matches the topologies, components, versions and parameter
 // schemas the Provider declares.
 func (p *Provider) Validate(in controller.ValidationInput) controller.ValidationResult {
-	switch topology := in.Instance.GetTopologyType(); topology {
+	switch topology := topologyType(in.Instance); topology {
 	case common.TopologyLLM:
 		return controller.ValidationResult{Errors: validateLLM(in.Instance)}
 	case common.TopologyPredictor:
@@ -42,7 +42,7 @@ func (p *Provider) Validate(in controller.ValidationInput) controller.Validation
 // other Envoy AI Gateway routes serve, the ClusterStorageContainer a predictor
 // names and the InferenceService a predictor's config merges into.
 func (p *Provider) ValidateReferences(c *controller.Context) (field.ErrorList, error) {
-	switch c.Instance().GetTopologyType() {
+	switch topologyType(c.Instance()) {
 	case common.TopologyLLM:
 		return llmReferences(c)
 	case common.TopologyPredictor:

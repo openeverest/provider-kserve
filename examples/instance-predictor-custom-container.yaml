@@ -10,7 +10,7 @@
 #
 # Without the AI Gateway in the provider chart, drop the topology parameters
 # and call http://tei-predictor.<namespace>.svc.cluster.local/v1/embeddings.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: tei

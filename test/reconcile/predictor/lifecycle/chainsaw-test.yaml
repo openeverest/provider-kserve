@@ -34,7 +34,7 @@ spec:
         - error:
             file: 20-errors.yaml
         - wait:
-            apiVersion: core.openeverest.io/v1alpha1
+            apiVersion: core.openeverest.io/v1
             kind: Instance
             name: test-kserve-predictor
             for:

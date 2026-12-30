@@ -3,6 +3,10 @@
 # Run `make generate` after making changes.
 
 name: kserve
+
+# The topology an Instance without spec.topology.type runs as, and the one
+# everestctl and the UI pre-select. The provider falls back to it too.
+defaultTopology: llm
 components:
   # llmEngine wraps a KServe LLMInferenceService (vLLM). Used by the `llm` topology.
   llmEngine:

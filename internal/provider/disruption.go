@@ -10,7 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	knativekmeta "knative.dev/pkg/kmeta"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -70,7 +70,7 @@ func reconcileDisruptionBudget(
 	})
 }
 
-func desiredPredictorPodsForSpec(comp corev1alpha1.ComponentSpec, params components.ModelServerCustomSpec) int32 {
+func desiredPredictorPodsForSpec(comp oecorev1.ComponentSpec, params components.ModelServerCustomSpec) int32 {
 	if params.MinReplicas != nil {
 		return *params.MinReplicas
 	}

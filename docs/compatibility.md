@@ -12,8 +12,8 @@ This document defines version compatibility. See [dependency ownership and insta
 | Component | Version or range | Status |
 |---|---|---|
 | provider-kserve | `0.9.x` | pre-alpha |
-| OpenEverest | `v2.0.0-alpha.2` | exact provider pin |
-| provider-sdk | `v0.5.0` | exact provider pin |
+| OpenEverest | `v2.0.0-rc.1` | exact provider pin |
+| provider-sdk | `v2.0.0-rc.1` | exact provider pin |
 | KServe API module | `v0.21.0-rc1` | exact provider pin |
 | KServe charts/controllers | `v0.21.0` | exact chart pin |
 | Kubernetes | `1.32` – `1.37` | supported range; patch-level CI pin pending |
@@ -47,7 +47,7 @@ Supported describes an intended compatibility contract. Tested means the reposit
 
 | provider-kserve | OpenEverest | KServe | Kubernetes | Status |
 |---|---|---|---|---|
-| `0.9.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.37` | pre-alpha |
+| `0.9.x` | `2.0.0-rc.1` | `v0.21.0` | `1.32-1.37` | pre-alpha |
 | `0.8.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.37` | pre-alpha |
 | `0.7.x` | `2.0.0-alpha.2` | `v0.21.0` | `1.32-1.36` | pre-alpha |
 | `0.6.x` | `2.0.0-alpha.1` | `v0.21.0` | `1.32-1.36` | pre-alpha |

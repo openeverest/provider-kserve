@@ -15,7 +15,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -258,7 +258,7 @@ func desiredLLMPods(c *controller.Context, params components.VllmCustomSpec) int
 }
 
 func desiredLLMPodsForSpec(
-	comp corev1alpha1.ComponentSpec,
+	comp oecorev1.ComponentSpec,
 	params components.VllmCustomSpec,
 	topo llm.LlmTopologyParameters,
 ) int32 {

@@ -15,7 +15,7 @@
 #     -H 'Content-Type: application/json' \
 #     -H "Authorization: Bearer $API_KEY" \
 #     -d '{"model":"smollm2-135m-instruct","messages":[{"role":"user","content":"Say hello in one sentence."}]}'
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: ai-gateway-smollm

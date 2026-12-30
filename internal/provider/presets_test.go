@@ -10,7 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller/validationtest"
 
 	"github.com/openeverest/provider-kserve/internal/common"
@@ -46,14 +46,14 @@ func TestChartPresetsAreValidInstances(t *testing.T) {
 		}
 		name := values.Provider.ShortName + "-" + p.Name
 		t.Run(name, func(t *testing.T) {
-			var spec corev1alpha1.ClusterInstancePresetSpec
+			var spec oecorev1.ClusterInstancePresetSpec
 			// Strict, like the API server: a field the Instance does not have
 			// would be pruned from the preset without notice.
 			require.NoError(t, yaml.UnmarshalStrict(p.Spec, &spec))
 			assert.Empty(t, spec.ProviderRef.Name, "the chart sets providerRef")
 			spec.ProviderRef.Name = values.Provider.Name
 
-			in := &corev1alpha1.Instance{
+			in := &oecorev1.Instance{
 				ObjectMeta: metav1.ObjectMeta{Name: "from-" + name, Namespace: "default"},
 				Spec:       spec.InstanceSpec,
 			}

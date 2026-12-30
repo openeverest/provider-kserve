@@ -9,7 +9,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/utils/ptr"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 )
@@ -49,7 +49,7 @@ func TestBuildInferenceServiceConfig(t *testing.T) {
       command: [sleep, infinity]
 `,
 	}
-	c := predictorContext(t, nil, corev1alpha1.ComponentSpec{Parameters: rawJSON(t, params)})
+	c := predictorContext(t, nil, oecorev1.ComponentSpec{Parameters: rawJSON(t, params)})
 	isvc, err := buildInferenceService(c)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestBuildInferenceServiceInvalidConfig(t *testing.T) {
 		{"metadata", "metadata:\n  name: another-instance"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := predictorContext(t, nil, corev1alpha1.ComponentSpec{Parameters: rawJSON(t, components.ModelServerCustomSpec{
+			c := predictorContext(t, nil, oecorev1.ComponentSpec{Parameters: rawJSON(t, components.ModelServerCustomSpec{
 				ModelFormat: "sklearn", StorageURI: "gs://bucket/iris", Config: tc.raw,
 			})})
 			if err := validatePredictor(c.Instance()).ToAggregate(); err == nil || !strings.Contains(err.Error(), "[predictor].parameters.config") {

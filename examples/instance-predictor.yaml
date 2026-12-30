@@ -9,7 +9,7 @@
 #   2. Provider CR applied (definition/provider.yaml)
 #   3. KServe installed with the InferenceService (v1beta1) CRD
 #   4. Provider controller running
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: sklearn-iris

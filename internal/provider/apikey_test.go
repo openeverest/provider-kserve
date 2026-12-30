@@ -19,7 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/openeverest/openeverest/api/v2/contract"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -39,7 +39,7 @@ func testScheme(t *testing.T) *runtime.Scheme {
 	if err := networkingv1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	if err := corev1alpha1.AddToScheme(scheme); err != nil {
+	if err := oecorev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
 	return scheme
@@ -47,7 +47,7 @@ func testScheme(t *testing.T) *runtime.Scheme {
 
 func keyContext(t *testing.T, cl client.Client) *controller.Context {
 	t.Helper()
-	inst := &corev1alpha1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "llama", Namespace: "ns", UID: "uid-1"}}
+	inst := &oecorev1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "llama", Namespace: "ns", UID: "uid-1"}}
 	return controller.NewContext(context.Background(), cl, inst, common.ProviderName)
 }
 
@@ -109,8 +109,8 @@ func TestEnsureAIGatewayKey(t *testing.T) {
 	if created.Labels[aiGatewayKeyLabel] != "true" ||
 		created.Labels[aiGatewayKeyOwnerKindLabel] != aiGatewayKeyOwnerKindInstance ||
 		created.Labels[aiGatewayKeyOwnerNameLabel] != "llama" ||
-		created.Labels[managedByLabel] != "everest" ||
-		created.Labels["app.kubernetes.io/instance"] != "llama" ||
+		created.Labels[managedByLabel] != "openeverest" ||
+		created.Labels[controller.InstanceLabel] != "llama" ||
 		created.Labels[contract.ProviderLabel] != common.ProviderName ||
 		created.Annotations[aiGatewayKeyStateAnnotation] != aiGatewayKeyStateActive ||
 		created.Annotations[aiGatewayModelsAnnotation] != "ns/llama" {
@@ -162,7 +162,7 @@ func TestEnsureAIGatewayKeyMigratesLegacyMetadata(t *testing.T) {
 	t.Parallel()
 
 	owner := metav1.OwnerReference{
-		APIVersion: corev1alpha1.GroupVersion.String(),
+		APIVersion: oecorev1.GroupVersion.String(),
 		Kind:       "Instance",
 		Name:       "llama",
 		UID:        "uid-1",

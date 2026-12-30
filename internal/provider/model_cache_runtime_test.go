@@ -10,7 +10,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/kserve/kserve/pkg/constants"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -136,7 +136,7 @@ func TestEnqueueModelCacheInstances(t *testing.T) {
 	clusterRef.Spec.ProviderRef.Name = common.ProviderName
 	namespaceRef := clusterRef.DeepCopy()
 	namespaceRef.Name = "namespace-user"
-	namespaceRef.Spec.Components[common.ComponentLlmEngine] = corev1alpha1.ComponentSpec{
+	namespaceRef.Spec.Components[common.ComponentLlmEngine] = oecorev1.ComponentSpec{
 		Type: common.ComponentTypeVllm,
 		Parameters: rawJSON(t, components.VllmCustomSpec{
 			ModelURI:      "hf://org/model",

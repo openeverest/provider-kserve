@@ -7,7 +7,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/internal/common"
@@ -25,7 +25,7 @@ func externalServiceName(instance string) string {
 
 // resolveServiceType prefers the topology-level externalAccess choice, then the
 // component's service.type, then ClusterIP.
-func resolveServiceType(topologyType corev1.ServiceType, spec *corev1alpha1.Service) corev1.ServiceType {
+func resolveServiceType(topologyType corev1.ServiceType, spec *oecorev1.Service) corev1.ServiceType {
 	if topologyType != "" {
 		return topologyType
 	}
@@ -38,7 +38,7 @@ func resolveServiceType(topologyType corev1.ServiceType, spec *corev1alpha1.Serv
 // reconcileExternalService creates the LoadBalancer/NodePort Service fronting
 // the selected pods, or deletes a leftover one when the type is ClusterIP so
 // switching back cleans up.
-func reconcileExternalService(c *controller.Context, spec *corev1alpha1.Service, svcType corev1.ServiceType, selector map[string]string, port, targetPort int32) error {
+func reconcileExternalService(c *controller.Context, spec *oecorev1.Service, svcType corev1.ServiceType, selector map[string]string, port, targetPort int32) error {
 	if svcType == corev1.ServiceTypeClusterIP {
 		return deleteExternalService(c)
 	}
@@ -52,7 +52,7 @@ func deleteExternalService(c *controller.Context) error {
 
 // buildExternalService builds the LoadBalancer/NodePort Service that fronts the
 // selected pods on port, forwarding to targetPort.
-func buildExternalService(c *controller.Context, spec *corev1alpha1.Service, svcType corev1.ServiceType, selector map[string]string, port, targetPort int32) *corev1.Service {
+func buildExternalService(c *controller.Context, spec *oecorev1.Service, svcType corev1.ServiceType, selector map[string]string, port, targetPort int32) *corev1.Service {
 	meta := c.ObjectMeta(externalServiceName(c.Name()))
 	if spec != nil && len(spec.Annotations) > 0 {
 		if meta.Annotations == nil {

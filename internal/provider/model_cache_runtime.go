@@ -13,7 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/kserve/kserve/pkg/constants"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -147,7 +147,7 @@ func (p *Provider) enqueueModelCacheInstances() handler.MapFunc {
 			log.FromContext(ctx).Error(fmt.Errorf("provider client is not initialized"), "cannot enqueue model cache consumers")
 			return nil
 		}
-		instances := &corev1alpha1.InstanceList{}
+		instances := &oecorev1.InstanceList{}
 		if err := p.client.List(ctx, instances); err != nil {
 			log.FromContext(ctx).Error(err, "cannot list Instances for model cache event",
 				"cache", client.ObjectKeyFromObject(obj))
@@ -169,9 +169,9 @@ func (p *Provider) enqueueModelCacheInstances() handler.MapFunc {
 	}
 }
 
-func modelCacheEventMatches(instance *corev1alpha1.Instance, cache client.Object) bool {
+func modelCacheEventMatches(instance *oecorev1.Instance, cache client.Object) bool {
 	var ref *components.ModelCacheRef
-	switch instance.GetTopologyType() {
+	switch topologyType(instance) {
 	case common.TopologyLLM:
 		var params components.VllmCustomSpec
 		decodeParameters(instance.Spec.Components[common.ComponentLlmEngine].Parameters, &params)

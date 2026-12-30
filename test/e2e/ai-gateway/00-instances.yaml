@@ -3,7 +3,7 @@
 # gateway (routing, API keys, per-model RBAC, token quotas) without downloading
 # a model. gw-quota has a quota small enough to exhaust in a few requests;
 # gw-open sets none. gw-slow streams one answer for more than a minute.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: gw-quota
@@ -33,7 +33,7 @@ spec:
         requests: {cpu: 50m, memory: 64Mi}
         limits: {cpu: 500m, memory: 256Mi}
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: gw-open
@@ -62,7 +62,7 @@ spec:
         requests: {cpu: 50m, memory: 64Mi}
         limits: {cpu: 500m, memory: 256Mi}
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: gw-slow

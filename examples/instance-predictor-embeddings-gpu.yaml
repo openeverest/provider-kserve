@@ -8,7 +8,7 @@
 #   curl -X POST http://<host>:<port>/openai/v1/embeddings \
 #     -H 'Content-Type: application/json' \
 #     -d '{"model": "qwen3-embedding", "input": ["hello world"]}'
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: qwen3-embedding

@@ -61,7 +61,7 @@ def key_secret(name, instance, key_id, key, owner_kind="user", owner_name=None,
             },
             "annotations": annotations,
             "ownerReferences": [{
-                "apiVersion": "core.openeverest.io/v1alpha1",
+                "apiVersion": "core.openeverest.io/v1",
                 "kind": "Instance",
                 "name": instance,
                 "uid": inst["metadata"]["uid"],

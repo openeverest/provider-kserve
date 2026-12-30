@@ -16,9 +16,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
 	"github.com/openeverest/openeverest/api/v2/contract"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
@@ -26,13 +26,13 @@ import (
 	"github.com/openeverest/provider-kserve/internal/common"
 )
 
-func predictorContext(t *testing.T, cl client.Client, comp corev1alpha1.ComponentSpec) *controller.Context {
+func predictorContext(t *testing.T, cl client.Client, comp oecorev1.ComponentSpec) *controller.Context {
 	t.Helper()
-	inst := &corev1alpha1.Instance{
+	inst := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "iris", Namespace: "ns"},
-		Spec: corev1alpha1.InstanceSpec{
-			Topology:   &corev1alpha1.TopologySpec{Type: common.TopologyPredictor},
-			Components: map[string]corev1alpha1.ComponentSpec{common.ComponentPredictor: comp},
+		Spec: oecorev1.InstanceSpec{
+			Topology:   &oecorev1.TopologySpec{Type: common.TopologyPredictor},
+			Components: map[string]oecorev1.ComponentSpec{common.ComponentPredictor: comp},
 		},
 	}
 	return controller.NewContext(context.Background(), cl, inst, common.ProviderName)
@@ -48,7 +48,7 @@ func predictorPodLabels() map[string]any {
 
 func TestBuildInferenceService(t *testing.T) {
 	t.Run("maps parameters to KServe field paths", func(t *testing.T) {
-		c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+		c := predictorContext(t, nil, oecorev1.ComponentSpec{
 			Replicas: ptr.To(int32(2)),
 			Resources: &corev1.ResourceRequirements{
 				Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("1Gi")},
@@ -99,7 +99,7 @@ func TestBuildInferenceService(t *testing.T) {
 	})
 
 	t.Run("omits unset optional fields", func(t *testing.T) {
-		c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+		c := predictorContext(t, nil, oecorev1.ComponentSpec{
 			Parameters: rawJSON(t, components.ModelServerCustomSpec{ModelFormat: "onnx"}),
 		})
 
@@ -120,7 +120,7 @@ func TestBuildInferenceService(t *testing.T) {
 
 	t.Run("maps env, args and the scheduling policy", func(t *testing.T) {
 		zone := corev1.NodeSelectorRequirement{Key: corev1.LabelTopologyZone, Operator: corev1.NodeSelectorOpIn, Values: []string{"a"}}
-		policy := &commonv1alpha1.SchedulingPolicy{
+		policy := &commonv1.SchedulingPolicy{
 			SchedulerName: "custom-scheduler",
 			NodeSelector:  map[string]string{"pool": "inference"},
 			Affinity: &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
@@ -133,7 +133,7 @@ func TestBuildInferenceService(t *testing.T) {
 				MaxSkew: 1, TopologyKey: corev1.LabelHostname, WhenUnsatisfiable: corev1.ScheduleAnyway,
 			}},
 		}
-		c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+		c := predictorContext(t, nil, oecorev1.ComponentSpec{
 			SchedulingPolicy: policy,
 			Parameters: rawJSON(t, components.ModelServerCustomSpec{
 				ModelFormat: "sklearn",
@@ -166,7 +166,7 @@ func TestBuildInferenceService(t *testing.T) {
 }
 
 func TestBuildInferenceServiceIdentity(t *testing.T) {
-	c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+	c := predictorContext(t, nil, oecorev1.ComponentSpec{
 		Parameters: rawJSON(t, components.ModelServerCustomSpec{
 			ModelFormat:        "sklearn",
 			ServiceAccountName: "model-reader",
@@ -185,7 +185,7 @@ func TestBuildInferenceServiceIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	labels := isvc.GetLabels()
-	if labels["cost-center"] != "ml" || labels[contract.ProviderLabel] != common.ProviderName || labels["app.kubernetes.io/managed-by"] != "everest" {
+	if labels["cost-center"] != "ml" || labels[contract.ProviderLabel] != common.ProviderName || labels["app.kubernetes.io/managed-by"] != "openeverest" {
 		t.Fatalf("labels = %v, want the user label next to the provider labels", labels)
 	}
 	annotations := isvc.GetAnnotations()
@@ -221,7 +221,7 @@ func TestValidatePredictorMetadata(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+			c := predictorContext(t, nil, oecorev1.ComponentSpec{
 				Parameters: rawJSON(t, components.ModelServerCustomSpec{
 					ModelFormat: "sklearn", StorageURI: "gs://bucket/iris",
 					Labels: tc.labels, Annotations: tc.annotations,
@@ -242,18 +242,18 @@ func TestValidatePredictorExternalAccess(t *testing.T) {
 	cases := []struct {
 		name    string
 		topo    predictor.PredictorTopologyParameters
-		service *corev1alpha1.Service
+		service *oecorev1.Service
 		wantErr bool
 	}{
 		{name: "defaults"},
 		{name: "load balancer", topo: predictor.PredictorTopologyParameters{ExternalAccess: predictor.ExternalAccessLoadBalancer}},
-		{name: "node port service type", service: &corev1alpha1.Service{Type: corev1.ServiceTypeNodePort}},
+		{name: "node port service type", service: &oecorev1.Service{Type: corev1.ServiceTypeNodePort}},
 		{name: "unknown externalAccess", topo: predictor.PredictorTopologyParameters{ExternalAccess: "Ingress"}, wantErr: true},
-		{name: "external name service type", service: &corev1alpha1.Service{Type: corev1.ServiceTypeExternalName}, wantErr: true},
+		{name: "external name service type", service: &oecorev1.Service{Type: corev1.ServiceTypeExternalName}, wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+			c := predictorContext(t, nil, oecorev1.ComponentSpec{
 				Service:    tc.service,
 				Parameters: rawJSON(t, components.ModelServerCustomSpec{ModelFormat: "sklearn", StorageURI: "gs://bucket/iris"}),
 			})
@@ -269,21 +269,21 @@ func TestPredictorServiceType(t *testing.T) {
 	cases := []struct {
 		name    string
 		topo    predictor.PredictorTopologyParameters
-		service *corev1alpha1.Service
+		service *oecorev1.Service
 		want    corev1.ServiceType
 	}{
 		{name: "defaults to ClusterIP", want: corev1.ServiceTypeClusterIP},
-		{name: "component service type", service: &corev1alpha1.Service{Type: corev1.ServiceTypeNodePort}, want: corev1.ServiceTypeNodePort},
+		{name: "component service type", service: &oecorev1.Service{Type: corev1.ServiceTypeNodePort}, want: corev1.ServiceTypeNodePort},
 		{
 			name:    "externalAccess wins over the component service type",
 			topo:    predictor.PredictorTopologyParameters{ExternalAccess: predictor.ExternalAccessClusterIP},
-			service: &corev1alpha1.Service{Type: corev1.ServiceTypeLoadBalancer},
+			service: &oecorev1.Service{Type: corev1.ServiceTypeLoadBalancer},
 			want:    corev1.ServiceTypeClusterIP,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := predictorContext(t, nil, corev1alpha1.ComponentSpec{Service: tc.service})
+			c := predictorContext(t, nil, oecorev1.ComponentSpec{Service: tc.service})
 			c.Instance().Spec.Topology.Parameters = rawJSON(t, tc.topo)
 			if got := predictorServiceType(c); got != tc.want {
 				t.Fatalf("service type = %q, want %q", got, tc.want)
@@ -293,8 +293,8 @@ func TestPredictorServiceType(t *testing.T) {
 }
 
 func TestBuildPredictorExternalService(t *testing.T) {
-	c := predictorContext(t, nil, corev1alpha1.ComponentSpec{})
-	spec := &corev1alpha1.Service{Annotations: map[string]string{"service.beta.kubernetes.io/linode-loadbalancer-throttle": "5"}}
+	c := predictorContext(t, nil, oecorev1.ComponentSpec{})
+	spec := &oecorev1.Service{Annotations: map[string]string{"service.beta.kubernetes.io/linode-loadbalancer-throttle": "5"}}
 	svc := buildExternalService(c, spec, corev1.ServiceTypeLoadBalancer, c.PodLabels(common.ComponentPredictor), predictorServicePort, predictorContainerPort)
 
 	if svc.Name != "iris-external" || svc.Spec.Type != corev1.ServiceTypeLoadBalancer {
@@ -401,7 +401,7 @@ func TestValidatePredictorStorageContainer(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cl := fake.NewClientBuilder().WithObjects(tc.objs...).Build()
-			c := predictorContext(t, cl, corev1alpha1.ComponentSpec{
+			c := predictorContext(t, cl, oecorev1.ComponentSpec{
 				Parameters: rawJSON(t, components.ModelServerCustomSpec{
 					ModelFormat:      "sklearn",
 					StorageURI:       tc.storageURI,
@@ -436,7 +436,7 @@ func TestStatusPredictor(t *testing.T) {
 		obj.Object["status"] = status
 		return obj
 	}
-	comp := corev1alpha1.ComponentSpec{
+	comp := oecorev1.ComponentSpec{
 		Parameters: rawJSON(t, components.ModelServerCustomSpec{ModelFormat: "sklearn"}),
 	}
 	readyStatus := map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}}
@@ -614,7 +614,7 @@ func TestPredictorArgs(t *testing.T) {
 
 func TestValidatePredictorTask(t *testing.T) {
 	for format, wantErr := range map[string]bool{"huggingface": false, "sklearn": true} {
-		c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+		c := predictorContext(t, nil, oecorev1.ComponentSpec{
 			Parameters: rawJSON(t, components.ModelServerCustomSpec{ModelFormat: format, StorageURI: "hf://org/model", Task: "text_embedding"}),
 		})
 		if err := validatePredictor(c.Instance()).ToAggregate(); (err != nil) != wantErr {
@@ -689,7 +689,7 @@ func TestResolveCatalogModel(t *testing.T) {
 
 func TestValidatePredictorInstanceName(t *testing.T) {
 	for name, wantErr := range map[string]bool{"iris": false, "bge-small-en-v1.5": true, "1st-model": true} {
-		c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+		c := predictorContext(t, nil, oecorev1.ComponentSpec{
 			Parameters: rawJSON(t, components.ModelServerCustomSpec{ModelFormat: "sklearn", StorageURI: "gs://bucket/iris"}),
 		})
 		c.Instance().Name = name
@@ -701,7 +701,7 @@ func TestValidatePredictorInstanceName(t *testing.T) {
 
 func TestBuildInferenceServiceFromCatalog(t *testing.T) {
 	predictorCatalogEnv(t)
-	c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+	c := predictorContext(t, nil, oecorev1.ComponentSpec{
 		Parameters: rawJSON(t, components.ModelServerCustomSpec{Model: "minilm"}),
 	})
 	if err := validatePredictor(c.Instance()).ToAggregate(); err != nil {
@@ -724,7 +724,7 @@ func TestBuildInferenceServiceFromCatalog(t *testing.T) {
 
 func TestBuildInferenceServiceGPUCatalogModel(t *testing.T) {
 	predictorCatalogEnv(t)
-	c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+	c := predictorContext(t, nil, oecorev1.ComponentSpec{
 		Resources:  &corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("16Gi")}},
 		Parameters: rawJSON(t, components.ModelServerCustomSpec{Model: "qwen3-embedding"}),
 	})
@@ -749,7 +749,7 @@ func TestBuildInferenceServiceGPUCatalogModel(t *testing.T) {
 
 func TestValidatePredictorGPUCount(t *testing.T) {
 	for count, wantErr := range map[int32]bool{0: false, 2: false, -1: true} {
-		c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+		c := predictorContext(t, nil, oecorev1.ComponentSpec{
 			Parameters: rawJSON(t, components.ModelServerCustomSpec{ModelFormat: "sklearn", StorageURI: "gs://bucket/iris", GpuCount: ptr.To(count)}),
 		})
 		if err := validatePredictor(c.Instance()).ToAggregate(); (err != nil) != wantErr {
@@ -773,7 +773,7 @@ func TestValidatePredictorReplicaFloor(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+			c := predictorContext(t, nil, oecorev1.ComponentSpec{
 				Replicas:   tc.replicas,
 				Parameters: rawJSON(t, components.ModelServerCustomSpec{ModelFormat: "sklearn", StorageURI: "gs://bucket/iris", MinReplicas: tc.minReplicas}),
 			})
@@ -802,11 +802,11 @@ func TestBuildInferenceServiceGPUScheduling(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			comp := corev1alpha1.ComponentSpec{
+			comp := oecorev1.ComponentSpec{
 				Parameters: rawJSON(t, components.ModelServerCustomSpec{ModelFormat: "huggingface", StorageURI: "hf://org/model", GpuCount: tc.gpuCount}),
 			}
 			if tc.tolerations != nil {
-				comp.SchedulingPolicy = &commonv1alpha1.SchedulingPolicy{Tolerations: tc.tolerations}
+				comp.SchedulingPolicy = &commonv1.SchedulingPolicy{Tolerations: tc.tolerations}
 			}
 			isvc, err := buildInferenceService(predictorContext(t, nil, comp))
 			if err != nil {
@@ -839,7 +839,7 @@ func TestBuildInferenceServiceHFTokenServiceAccount(t *testing.T) {
 		{uri: "gs://bucket/iris"},
 		{uri: "hf://sentence-transformers/all-MiniLM-L6-v2", serviceAccount: "models-reader", want: "models-reader"},
 	} {
-		c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+		c := predictorContext(t, nil, oecorev1.ComponentSpec{
 			Parameters: rawJSON(t, components.ModelServerCustomSpec{ModelFormat: "huggingface", StorageURI: tc.uri, ServiceAccountName: tc.serviceAccount}),
 		})
 		isvc, err := buildInferenceService(c)

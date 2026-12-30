@@ -1,6 +1,6 @@
 # Create an llm Instance and let the provider translate it into a KServe
 # LLMInferenceService CR.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-kserve-llm
