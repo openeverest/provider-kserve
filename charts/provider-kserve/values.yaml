@@ -140,7 +140,7 @@ presets:
               cpu: "2"
               memory: 6Gi
           service:
-            serviceType: ClusterIP
+            type: ClusterIP
           parameters:
             modelURI: hf://HuggingFaceTB/SmolLM2-135M-Instruct
             modelName: smollm2-135m-instruct
@@ -168,7 +168,7 @@ presets:
               cpu: "2"
               memory: 6Gi
           service:
-            serviceType: ClusterIP
+            type: ClusterIP
           parameters:
             modelURI: hf://Qwen/Qwen3-4B
             modelName: qwen3-4b

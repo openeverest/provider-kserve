@@ -14,7 +14,7 @@
 #   4. Provider controller running
 #   5. The chart installed with llmPresets.enabled=true (the CPU profile layers
 #      onto the bundled presets)
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: qwen-0-5b-cpu
@@ -37,7 +37,7 @@ spec:
       # servicelb assigns a LoadBalancer IP; in the cloud you get a real LB.
       # Switch to ClusterIP to keep it in-cluster (reach it via port-forward).
       service:
-        serviceType: LoadBalancer
+        type: LoadBalancer
       # For CPU, size memory generously: vLLM's CPU runtime (torch import +
       # compilation) has a multi-GiB floor *before* the model and KV cache, so a
       # tight limit fails vLLM's startup memory check. The provider mirrors these

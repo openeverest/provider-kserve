@@ -10,13 +10,13 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/utils/ptr"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 )
 
 func TestBuildInferenceServiceCustomContainer(t *testing.T) {
-	c := predictorContext(t, nil, corev1alpha1.ComponentSpec{
+	c := predictorContext(t, nil, oecorev1.ComponentSpec{
 		Resources: &corev1.ResourceRequirements{
 			Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("8Gi")},
 		},
@@ -107,7 +107,7 @@ func TestBuildInferenceServiceCustomContainerConfig(t *testing.T) {
         claimName: model-cache
 `,
 	}
-	c := predictorContext(t, nil, corev1alpha1.ComponentSpec{Parameters: rawJSON(t, params)})
+	c := predictorContext(t, nil, oecorev1.ComponentSpec{Parameters: rawJSON(t, params)})
 	isvc, err := buildInferenceService(c)
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestValidateCustomContainer(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := predictorContext(t, nil, corev1alpha1.ComponentSpec{Parameters: rawJSON(t, tc.params)})
+			c := predictorContext(t, nil, oecorev1.ComponentSpec{Parameters: rawJSON(t, tc.params)})
 			err := validatePredictor(c.Instance()).ToAggregate()
 			if tc.wantErr == "" {
 				if err != nil {

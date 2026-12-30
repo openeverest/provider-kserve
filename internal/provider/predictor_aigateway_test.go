@@ -15,7 +15,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/definition/topologies/predictor"
@@ -71,7 +71,7 @@ func TestValidatePredictorAIGateway(t *testing.T) {
 			mapper := meta.NewDefaultRESTMapper(nil)
 			mapper.Add(aiGatewayRouteGVK, meta.RESTScopeNamespace)
 			cl := fake.NewClientBuilder().WithScheme(testScheme(t)).WithRESTMapper(mapper).WithObjects(tc.routes...).Build()
-			c := predictorContext(t, cl, corev1alpha1.ComponentSpec{Parameters: rawJSON(t, tc.params)})
+			c := predictorContext(t, cl, oecorev1.ComponentSpec{Parameters: rawJSON(t, tc.params)})
 			c.Instance().Spec.Topology.Parameters = rawJSON(t, tc.topo)
 			errs := validatePredictor(c.Instance())
 			if len(errs) == 0 {
@@ -179,7 +179,7 @@ func TestSyncPredictorAIGatewayBackendAPIKey(t *testing.T) {
 		}).Build()
 	topo := predictor.PredictorTopologyParameters{ExternalAccess: predictor.ExternalAccessEnvoyAIGateway}
 	params := components.ModelServerCustomSpec{Image: "vllm/vllm-openai", APISchema: "TypeSafe", BackendAPIKeySecret: "openjev-shim"}
-	c := predictorContext(t, cl, corev1alpha1.ComponentSpec{Parameters: rawJSON(t, params)})
+	c := predictorContext(t, cl, oecorev1.ComponentSpec{Parameters: rawJSON(t, params)})
 
 	if err := syncPredictorAIGateway(c, topo, params); err != nil {
 		t.Fatal(err)

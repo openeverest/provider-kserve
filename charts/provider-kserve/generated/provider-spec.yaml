@@ -1116,6 +1116,7 @@ spec:
               type: string
           type: object
       type: modelServer
+  defaultTopology: llm
   defaultVersion: "0.21"
   monitoring:
     componentTypes:
@@ -1171,7 +1172,7 @@ spec:
               description: |-
                 ExternalAccess is the client access path shown in the Routing UI:
                 ClusterIP, LoadBalancer, NodePort, or EnvoyAIGateway. When set it takes
-                precedence over EnableAIGateway and llmEngine.service.serviceType.
+                precedence over EnableAIGateway and llmEngine.service.type.
               type: string
             networkPolicy:
               description: NetworkPolicy controls direct ingress to the model workload pods.
@@ -1427,7 +1428,7 @@ spec:
                 ExternalAccess is the client access path: ClusterIP, LoadBalancer,
                 NodePort, or EnvoyAIGateway (embedding models and custom containers
                 that serve the OpenAI or TypeSafe API, through the provider's shared
-                Gateway). When set it takes precedence over predictor.service.serviceType.
+                Gateway). When set it takes precedence over predictor.service.type.
               type: string
             networkPolicy:
               description: NetworkPolicy controls direct ingress to the predictor workload pods.

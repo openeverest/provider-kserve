@@ -11,7 +11,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/openeverest/openeverest/v2/contract"
+	"github.com/openeverest/openeverest/api/v2/contract"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/definition/topologies/llm"
@@ -169,8 +170,8 @@ func TestSetInstanceObjectLabels(t *testing.T) {
 	setInstanceObjectLabels(keyContext(t, nil), route)
 
 	labels := route.GetLabels()
-	if labels[managedByLabel] != "everest" ||
-		labels["app.kubernetes.io/instance"] != "llama" ||
+	if labels[managedByLabel] != "openeverest" ||
+		labels[controller.InstanceLabel] != "llama" ||
 		labels[contract.ProviderLabel] != common.ProviderName {
 		t.Fatalf("ownership labels = %v", labels)
 	}

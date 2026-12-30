@@ -19,9 +19,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller/validationtest"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller/validationtest"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/definition/topologies/llm"
@@ -35,8 +35,8 @@ const (
 )
 
 // component applies mutate to the named component of the Instance.
-func component(name string, mutate func(*corev1alpha1.ComponentSpec)) func(*corev1alpha1.Instance) {
-	return func(in *corev1alpha1.Instance) {
+func component(name string, mutate func(*oecorev1.ComponentSpec)) func(*oecorev1.Instance) {
+	return func(in *oecorev1.Instance) {
 		c := in.Spec.Components[name]
 		mutate(&c)
 		in.Spec.Components[name] = c
@@ -45,14 +45,14 @@ func component(name string, mutate func(*corev1alpha1.ComponentSpec)) func(*core
 
 // withParameters sets the top-level keys of raw on the named component's
 // parameters.
-func withParameters(name, raw string) func(*corev1alpha1.Instance) {
-	return component(name, func(c *corev1alpha1.ComponentSpec) { c.Parameters = mergeRaw(c.Parameters, raw) })
+func withParameters(name, raw string) func(*oecorev1.Instance) {
+	return component(name, func(c *oecorev1.ComponentSpec) { c.Parameters = mergeRaw(c.Parameters, raw) })
 }
 
 // withTopologyParameters sets the top-level keys of raw on the topology
 // parameters.
-func withTopologyParameters(raw string) func(*corev1alpha1.Instance) {
-	return func(in *corev1alpha1.Instance) {
+func withTopologyParameters(raw string) func(*oecorev1.Instance) {
+	return func(in *oecorev1.Instance) {
 		in.Spec.Topology.Parameters = mergeRaw(in.Spec.Topology.Parameters, raw)
 	}
 }
@@ -73,22 +73,21 @@ func TestValidate(t *testing.T) {
 	t.Parallel()
 	v := validationtest.New(t, New(), providerSpecPath)
 
-	llmParams := func(raw string) func(*corev1alpha1.Instance) { return withParameters(common.ComponentLlmEngine, raw) }
-	predictorParams := func(raw string) func(*corev1alpha1.Instance) { return withParameters(common.ComponentPredictor, raw) }
+	llmParams := func(raw string) func(*oecorev1.Instance) { return withParameters(common.ComponentLlmEngine, raw) }
+	predictorParams := func(raw string) func(*oecorev1.Instance) { return withParameters(common.ComponentPredictor, raw) }
 
 	tests := []struct {
 		name    string
 		fixture string
-		mutate  func(*corev1alpha1.Instance)
+		mutate  func(*oecorev1.Instance)
 		want    []string
 	}{
 		{name: "valid llm", fixture: llmFixture},
 		{name: "valid predictor", fixture: predictorFixture},
 		{
-			name:    "no topology type",
+			name:    "no topology type runs llm",
 			fixture: llmFixture,
-			mutate:  func(in *corev1alpha1.Instance) { in.Spec.Topology = nil },
-			want:    []string{"spec.topology.type"},
+			mutate:  func(in *oecorev1.Instance) { in.Spec.Topology = nil },
 		},
 		{
 			name:    "llm without a model",
@@ -147,14 +146,14 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "negative llm replicas",
 			fixture: llmFixture,
-			mutate:  component(common.ComponentLlmEngine, func(c *corev1alpha1.ComponentSpec) { c.Replicas = new(int32(-1)) }),
+			mutate:  component(common.ComponentLlmEngine, func(c *oecorev1.ComponentSpec) { c.Replicas = new(int32(-1)) }),
 			want:    []string{"spec.components[llmEngine].replicas"},
 		},
 		{
 			name:    "llm disruption floor exceeds replicas",
 			fixture: llmFixture,
-			mutate: func(in *corev1alpha1.Instance) {
-				component(common.ComponentLlmEngine, func(c *corev1alpha1.ComponentSpec) {
+			mutate: func(in *oecorev1.Instance) {
+				component(common.ComponentLlmEngine, func(c *oecorev1.ComponentSpec) {
 					c.Replicas = ptr.To(int32(1))
 				})(in)
 				llmParams(`{"disruptionBudget":{"minAvailable":2}}`)(in)
@@ -182,10 +181,10 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "llm ExternalName service",
 			fixture: llmFixture,
-			mutate: component(common.ComponentLlmEngine, func(c *corev1alpha1.ComponentSpec) {
-				c.Service = &corev1alpha1.Service{ServiceType: "ExternalName"}
+			mutate: component(common.ComponentLlmEngine, func(c *oecorev1.ComponentSpec) {
+				c.Service = &oecorev1.Service{Type: "ExternalName"}
 			}),
-			want: []string{"spec.components[llmEngine].service.serviceType"},
+			want: []string{"spec.components[llmEngine].service.type"},
 		},
 		{
 			name:    "unknown llm external access",
@@ -232,7 +231,7 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "decode and prefill on different actuators",
 			fixture: llmFixture,
-			mutate: func(in *corev1alpha1.Instance) {
+			mutate: func(in *oecorev1.Instance) {
 				llmParams(`{"maxReplicas":4,"scalingActuator":"hpa"}`)(in)
 				withTopologyParameters(`{"enablePrefill":true,"prefillMaxReplicas":4,"prefillScalingActuator":"keda"}`)(in)
 			},
@@ -271,7 +270,7 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "predictor name KServe rejects",
 			fixture: predictorFixture,
-			mutate:  func(in *corev1alpha1.Instance) { in.Name = "bge-small-en-v1.5" },
+			mutate:  func(in *oecorev1.Instance) { in.Name = "bge-small-en-v1.5" },
 			want:    []string{"metadata.name"},
 		},
 		{
@@ -307,14 +306,14 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "predictor replicas zero",
 			fixture: predictorFixture,
-			mutate:  component(common.ComponentPredictor, func(c *corev1alpha1.ComponentSpec) { c.Replicas = new(int32(0)) }),
+			mutate:  component(common.ComponentPredictor, func(c *oecorev1.ComponentSpec) { c.Replicas = new(int32(0)) }),
 			want:    []string{"spec.components[predictor].replicas"},
 		},
 		{
 			name:    "predictor disruption floor exceeds replicas",
 			fixture: predictorFixture,
-			mutate: func(in *corev1alpha1.Instance) {
-				component(common.ComponentPredictor, func(c *corev1alpha1.ComponentSpec) {
+			mutate: func(in *oecorev1.Instance) {
+				component(common.ComponentPredictor, func(c *oecorev1.ComponentSpec) {
 					c.Replicas = ptr.To(int32(1))
 				})(in)
 				predictorParams(`{"disruptionBudget":{"minAvailable":2}}`)(in)
@@ -336,10 +335,10 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "predictor ExternalName service",
 			fixture: predictorFixture,
-			mutate: component(common.ComponentPredictor, func(c *corev1alpha1.ComponentSpec) {
-				c.Service = &corev1alpha1.Service{ServiceType: "ExternalName"}
+			mutate: component(common.ComponentPredictor, func(c *oecorev1.ComponentSpec) {
+				c.Service = &oecorev1.Service{Type: "ExternalName"}
 			}),
-			want: []string{"spec.components[predictor].service.serviceType"},
+			want: []string{"spec.components[predictor].service.type"},
 		},
 		{
 			name:    "unknown predictor external access",
@@ -449,7 +448,7 @@ func TestValidateReferencesPredictorConfig(t *testing.T) {
 					return tt.patchErr
 				},
 			}).Build()
-			c := predictorContext(t, cl, corev1alpha1.ComponentSpec{Parameters: rawJSON(t, components.ModelServerCustomSpec{
+			c := predictorContext(t, cl, oecorev1.ComponentSpec{Parameters: rawJSON(t, components.ModelServerCustomSpec{
 				ModelFormat: "sklearn", StorageURI: "gs://bucket/iris", Config: "predictor:\n  minReplicas: 2",
 			})})
 

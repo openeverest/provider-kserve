@@ -10,7 +10,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/internal/common"
@@ -22,7 +22,7 @@ func (p *Provider) enqueueCredentialInstances() handler.MapFunc {
 			log.FromContext(ctx).Error(fmt.Errorf("provider client is not initialized"), "cannot enqueue model credential consumers")
 			return nil
 		}
-		instances := &corev1alpha1.InstanceList{}
+		instances := &oecorev1.InstanceList{}
 		if err := p.client.List(ctx, instances); err != nil {
 			log.FromContext(ctx).Error(err, "cannot list Instances for model credential event",
 				"object", client.ObjectKeyFromObject(obj))
@@ -40,11 +40,11 @@ func (p *Provider) enqueueCredentialInstances() handler.MapFunc {
 	}
 }
 
-func credentialEventMatches(instance *corev1alpha1.Instance, obj client.Object) bool {
+func credentialEventMatches(instance *oecorev1.Instance, obj client.Object) bool {
 	if obj.GetNamespace() != instance.Namespace {
 		return false
 	}
-	switch instance.GetTopologyType() {
+	switch topologyType(instance) {
 	case common.TopologyLLM:
 		var params components.VllmCustomSpec
 		decodeParameters(instance.Spec.Components[common.ComponentLlmEngine].Parameters, &params)

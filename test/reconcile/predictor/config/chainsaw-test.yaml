@@ -22,7 +22,7 @@ spec:
       try:
         - patch:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: test-predictor-config
@@ -36,7 +36,7 @@ spec:
                             maxBatchSize: not-an-integer
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: test-predictor-config
@@ -51,7 +51,7 @@ spec:
       try:
         - patch:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: test-predictor-config
@@ -91,7 +91,7 @@ spec:
             file: 11-unknown-field.yaml
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: test-predictor-config-unknown

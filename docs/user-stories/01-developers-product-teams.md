@@ -74,7 +74,7 @@ app quickly.
 
 **Acceptance criteria**
 - `ClusterIP` (default) is reachable from other pods and via `port-forward`.
-- Setting `serviceType: LoadBalancer` or `NodePort` makes the provider create
+- Setting `type: LoadBalancer` or `NodePort` makes the provider create
   the fronting Service and publish the address in the Instance connection
   details.
 
@@ -83,7 +83,7 @@ app quickly.
 components:
   llmEngine:
     service:
-      serviceType: LoadBalancer   # or ClusterIP | NodePort
+      type: LoadBalancer   # or ClusterIP | NodePort
 ```
 
 ---

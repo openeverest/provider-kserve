@@ -21,10 +21,10 @@ import (
 
 	kservev1alpha2 "github.com/kserve/kserve/pkg/apis/serving/v1alpha2"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/contract"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	"github.com/openeverest/openeverest/api/v2/contract"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/definition/topologies/llm"
@@ -225,14 +225,14 @@ func llmContext(t *testing.T, replicas *int32, params components.VllmCustomSpec,
 	if params.ModelURI == "" {
 		params.ModelURI = "hf://org/model"
 	}
-	inst := &corev1alpha1.Instance{
+	inst := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "llama", Namespace: "ns"},
-		Spec: corev1alpha1.InstanceSpec{
-			Topology: &corev1alpha1.TopologySpec{
+		Spec: oecorev1.InstanceSpec{
+			Topology: &oecorev1.TopologySpec{
 				Type:       common.TopologyLLM,
 				Parameters: rawJSON(t, topo),
 			},
-			Components: map[string]corev1alpha1.ComponentSpec{
+			Components: map[string]oecorev1.ComponentSpec{
 				common.ComponentLlmEngine: {
 					Type:       common.ComponentTypeVllm,
 					Replicas:   replicas,
@@ -728,7 +728,7 @@ func TestBuildLLMInferenceServiceScheduling(t *testing.T) {
 	gpuTaint := corev1.Toleration{Key: "nvidia.com/gpu", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule}
 	userToleration := corev1.Toleration{Key: "dedicated", Operator: corev1.TolerationOpEqual, Value: "llm", Effect: corev1.TaintEffectNoSchedule}
 	nodeSelector := map[string]string{"pool": "gpu"}
-	withPolicy := func(c *controller.Context, policy *commonv1alpha1.SchedulingPolicy) *controller.Context {
+	withPolicy := func(c *controller.Context, policy *commonv1.SchedulingPolicy) *controller.Context {
 		comp := c.Instance().Spec.Components[common.ComponentLlmEngine]
 		comp.SchedulingPolicy = policy
 		c.Instance().Spec.Components[common.ComponentLlmEngine] = comp
@@ -776,7 +776,7 @@ func TestBuildLLMInferenceServiceScheduling(t *testing.T) {
 				MatchExpressions: []corev1.NodeSelectorRequirement{{Key: "gpu", Operator: corev1.NodeSelectorOpExists}},
 			}}},
 		}}
-		c := withPolicy(llmContext(t, nil, multiNode, prefillWorkers), &commonv1alpha1.SchedulingPolicy{
+		c := withPolicy(llmContext(t, nil, multiNode, prefillWorkers), &commonv1.SchedulingPolicy{
 			SchedulerName: "custom",
 			NodeSelector:  nodeSelector,
 			Affinity:      affinity,
@@ -802,7 +802,7 @@ func TestBuildLLMInferenceServiceScheduling(t *testing.T) {
 	t.Run("CPU profile honours schedulingPolicy", func(t *testing.T) {
 		t.Parallel()
 		c := withPolicy(llmContext(t, nil, components.VllmCustomSpec{ComputeProfile: "cpu"}, llm.LlmTopologyParameters{}),
-			&commonv1alpha1.SchedulingPolicy{NodeSelector: nodeSelector})
+			&commonv1.SchedulingPolicy{NodeSelector: nodeSelector})
 		got, err := buildLLMInferenceService(c)
 		if err != nil {
 			t.Fatal(err)

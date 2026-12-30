@@ -44,15 +44,15 @@ install_openeverest = str2bool(os.getenv('INSTALL_OPENEVEREST', 'true'))
 # prerelease, and a range such as `>=2.0.0-0` picks the wrong one too: SemVer
 # sorts prerelease labels alphabetically, so 2.0.0-dev.4 ranks above
 # 2.0.0-alpha.2.
-openeverest_version = os.getenv('OPENEVEREST_VERSION', '2.0.0-alpha.2')
+openeverest_version = os.getenv('OPENEVEREST_VERSION', '2.0.0-rc.1')
 
 # Helm repository that hosts the OpenEverest core chart.
 openeverest_helm_repo = os.getenv(
-    'OPENEVEREST_HELM_REPO', 'https://openeverest.github.io/helm-charts/')
+    'OPENEVEREST_HELM_REPO', 'https://openeverest.io/openeverest')
 
 # OpenEverest git ref the core CRDs are refreshed from. Pinned to the tag of the
 # core release above so the CRDs match the provider-runtime in go.mod.
-openeverest_crd_branch = os.getenv('OPENEVEREST_BRANCH', 'v2.0.0-alpha.2')
+openeverest_crd_branch = os.getenv('OPENEVEREST_BRANCH', 'v2.0.0-rc.1')
 
 # Namespaces.
 everest_namespace = os.getenv('OPENEVEREST_NAMESPACE', 'openeverest-system')
@@ -137,14 +137,12 @@ if install_openeverest:
         '--devel',
         '--set', 'server.initialAdminPassword={0}'.format(ui_admin_password),
         '--set', 'telemetry=false',
-        '--set', 'upgrade.preflightChecks=false',
         # NOTE: do not disable the monitoring subchart. The core controller
         # unconditionally watches the VictoriaMetrics VMAgent CRD, which is
         # installed by the bundled victoria-metrics-operator subchart; disabling
         # it makes the controller crash on startup ("no matches for kind
         # VMAgent"). kube-state-metrics is the only monitoring piece we can
         # safely skip for a lean dev install.
-        '--set', 'kube-state-metrics.enabled=false',
     ]
     if openeverest_version:
         core_flags = core_flags + ['--version', openeverest_version]
@@ -163,7 +161,7 @@ if install_openeverest:
     # helm_resource port_forwards often miss the everest Service; kubectl PF is reliable.
     local_resource(
         'everest-ui',
-        serve_cmd='kubectl port-forward svc/everest -n {0} 8080:8080'.format(
+        serve_cmd='kubectl port-forward svc/openeverest-server -n {0} 8080:8080'.format(
             everest_namespace),
         resource_deps=['openeverest'],
         links=[link('http://localhost:8080', 'Everest UI (admin / admin)')],
@@ -172,7 +170,7 @@ if install_openeverest:
 
     # Upgrade OpenEverest CRDs after core install. Helm never upgrades CRDs on
     # an existing release, so re-apply them from the pinned git ref.
-    openeverest_crd_base = 'https://raw.githubusercontent.com/openeverest/openeverest/{0}/config/crd/bases'.format(
+    openeverest_crd_base = 'https://raw.githubusercontent.com/openeverest/openeverest/{0}/api/crds'.format(
         openeverest_crd_branch)
     openeverest_crd_files = [
         'core.openeverest.io_providers.yaml',

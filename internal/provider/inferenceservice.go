@@ -26,9 +26,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/kserve/kserve/pkg/constants"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/contract"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	"github.com/openeverest/openeverest/api/v2/contract"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/components"
 	"github.com/openeverest/provider-kserve/definition/topologies/predictor"
@@ -172,7 +172,7 @@ func (s storageContainerSpec) supports(uri string) (bool, error) {
 }
 
 // validatePredictor checks the Instance spec for the predictor topology.
-func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
+func validatePredictor(in *oecorev1.Instance) field.ErrorList {
 	comp := in.Spec.Components[common.ComponentPredictor]
 	paramsPath := predictorPath.Child("parameters")
 
@@ -220,10 +220,10 @@ func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
 		}
 	}
 	if comp.Service != nil {
-		switch comp.Service.ServiceType {
+		switch comp.Service.Type {
 		case "", corev1.ServiceTypeClusterIP, corev1.ServiceTypeLoadBalancer, corev1.ServiceTypeNodePort:
 		default:
-			errs = append(errs, field.NotSupported(predictorPath.Child("service", "serviceType"), comp.Service.ServiceType, []corev1.ServiceType{
+			errs = append(errs, field.NotSupported(predictorPath.Child("service", "type"), comp.Service.Type, []corev1.ServiceType{
 				corev1.ServiceTypeClusterIP, corev1.ServiceTypeLoadBalancer, corev1.ServiceTypeNodePort,
 			}))
 		}
@@ -264,7 +264,7 @@ func validatePredictor(in *corev1alpha1.Instance) field.ErrorList {
 
 // validatePredictorMetadata rejects user labels and annotations that are
 // malformed or that would override keys the provider manages.
-func validatePredictorMetadata(in *corev1alpha1.Instance, params components.ModelServerCustomSpec, path *field.Path) field.ErrorList {
+func validatePredictorMetadata(in *oecorev1.Instance, params components.ModelServerCustomSpec, path *field.Path) field.ErrorList {
 	var errs field.ErrorList
 	reserved := providerLabelKeys(in)
 	for _, k := range slices.Sorted(maps.Keys(params.Labels)) {
@@ -371,7 +371,7 @@ func validateCustomContainer(params components.ModelServerCustomSpec, path *fiel
 
 // providerLabelKeys are the labels the provider puts on the InferenceService
 // and the predictor pods.
-func providerLabelKeys(in *corev1alpha1.Instance) map[string]struct{} {
+func providerLabelKeys(in *oecorev1.Instance) map[string]struct{} {
 	keys := map[string]struct{}{
 		contract.ProviderLabel:    {},
 		controller.InstanceLabel:  {},

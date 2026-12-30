@@ -13,7 +13,7 @@ kubectl get providers.core.openeverest.io kserve
 Create an instance:
 
 ```yaml
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: llama-31-8b
@@ -331,7 +331,7 @@ tolerations, topology spread constraints) is applied to the predictor pods.
 
 | Field | Type | Description |
 |---|---|---|
-| `externalAccess` | string | `ClusterIP` (default), `LoadBalancer`, `NodePort`, or `EnvoyAIGateway` (embedding models and custom containers with an `apiSchema`). Takes precedence over `predictor.service.serviceType`. |
+| `externalAccess` | string | `ClusterIP` (default), `LoadBalancer`, `NodePort`, or `EnvoyAIGateway` (embedding models and custom containers with an `apiSchema`). Takes precedence over `predictor.service.type`. |
 | `tokenLimitPerHour` | int32 | Per-API-key hourly token quota. Only valid with Envoy AI Gateway. Unset means no limit. Needs a Redis/Valkey rate-limit backend. |
 | `requestTimeoutSeconds` | int32 | Longest time one request through Envoy AI Gateway may take, including the whole streamed response. Defaults to 3600 (one hour), at most 86400. Only valid with Envoy AI Gateway. |
 | `enableMetrics` | bool | Publish the model server's metrics endpoint to monitoring. Defaults to enabled. |
@@ -377,7 +377,7 @@ an OpenAI-compatible `/openai/v1/embeddings` endpoint. See
 
 | Field | Type | Description |
 |---|---|---|
-| `externalAccess` | string | Client access path: `ClusterIP`, `LoadBalancer`, `NodePort`, or `EnvoyAIGateway`. Takes precedence over `enableAIGateway` and `llmEngine.service.serviceType`. |
+| `externalAccess` | string | Client access path: `ClusterIP`, `LoadBalancer`, `NodePort`, or `EnvoyAIGateway`. Takes precedence over `enableAIGateway` and `llmEngine.service.type`. |
 | `enableGatewayRouting` | bool | Provision a Gateway API route plus Inference Gateway scheduler (Endpoint Picker) for prefix-cache aware routing. |
 | `enableAIGateway` | bool | Legacy alias for `externalAccess: EnvoyAIGateway` when `externalAccess` is unset. |
 | `tokenLimitPerHour` | int32 | Per-API-key, per-model hourly token quota. Only valid with Envoy AI Gateway. Unset means no limit. Needs a Redis/Valkey rate-limit backend. |
@@ -426,7 +426,7 @@ done
 vLLM serves an OpenAI-compatible API on **port 8000**. In Standard mode KServe only
 creates an in-cluster `ClusterIP` Service, so how you reach the model depends on
 `spec.topology.parameters.externalAccess` (or the legacy
-`spec.components.llmEngine.service.serviceType`):
+`spec.components.llmEngine.service.type`):
 
 | Access | What the provider does | How to connect |
 |---|---|---|
@@ -438,7 +438,7 @@ creates an in-cluster `ClusterIP` Service, so how you reach the model depends on
 For `LoadBalancer` / `NodePort` the endpoint is published in the Instance's connection
 details once the address is assigned (a `LoadBalancer` reports Ready without an address while
 the cloud/k3d LB is still provisioning). `LoadBalancer` also honours `service.annotations`
-(e.g. cloud LB tuning) and `service.loadBalancerService.sourceRanges` (allowed CIDRs).
+(e.g. cloud LB tuning) and `service.loadBalancerSourceRanges` (allowed CIDRs).
 
 To reach a `ClusterIP` model from your laptop, port-forward the KServe workload Service:
 
@@ -894,7 +894,7 @@ provider parameter `storageURI`. Do not include `apiVersion`, `kind`, metadata, 
 For example, add batching, request logging, and a custom model-server probe:
 
 ```yaml
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: iris-custom

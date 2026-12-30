@@ -15,7 +15,7 @@ env:
   K3D_VERSION: v5.8.3
   # The core release go.mod requires, which the candidate chart is stamped for;
   # keep it an exact version.
-  OPENEVEREST_VERSION: 2.0.0-alpha.2
+  OPENEVEREST_VERSION: 2.0.0-rc.1
   CERT_MANAGER_VERSION: v1.16.2
   # Core runs in a namespace that is neither openeverest-system nor
   # everest-system, and the provider in another one, so the candidate
@@ -51,7 +51,7 @@ jobs:
       - name: Install OpenEverest prerequisites
         run: |
           helm repo add jetstack https://charts.jetstack.io
-          helm repo add openeverest https://openeverest.github.io/helm-charts/
+          helm repo add openeverest https://openeverest.io/openeverest
           helm repo update
           helm upgrade --install cert-manager jetstack/cert-manager \
             --namespace cert-manager --create-namespace \
@@ -63,8 +63,6 @@ jobs:
             --version "${OPENEVEREST_VERSION}" --devel \
             --set server.initialAdminPassword=admin \
             --set telemetry=false \
-            --set upgrade.preflightChecks=false \
-            --set kube-state-metrics.enabled=false \
             --wait --timeout 15m
           kubectl wait deployment --all --for=condition=Available \
             -n "${OPENEVEREST_NAMESPACE}" --timeout=5m

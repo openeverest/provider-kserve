@@ -13,8 +13,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	kservev1alpha2 "github.com/kserve/kserve/pkg/apis/serving/v1alpha2"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/definition/topologies/llm"
 	"github.com/openeverest/provider-kserve/definition/topologies/predictor"
@@ -39,13 +39,13 @@ var _ controller.MonitoringSourcesProvider = (*Provider)(nil)
 // scrapers can read them from the Instance status. An Instance with
 // enableMetrics off publishes none, for model servers without a metrics
 // endpoint.
-func (p *Provider) MonitoringSources(c *controller.Context) (*corev1alpha1.MonitoringSources, error) {
-	sources := &corev1alpha1.MonitoringSources{}
+func (p *Provider) MonitoringSources(c *controller.Context) (*oecorev1.MonitoringSources, error) {
+	sources := &oecorev1.MonitoringSources{}
 	var (
-		endpoint *corev1alpha1.MetricsEndpoint
+		endpoint *oecorev1.MetricsEndpoint
 		err      error
 	)
-	switch c.Instance().GetTopologyType() {
+	switch topologyType(c.Instance()) {
 	case common.TopologyLLM:
 		endpoint, err = llmMetricsEndpoint(c)
 	case common.TopologyPredictor:
@@ -55,7 +55,7 @@ func (p *Provider) MonitoringSources(c *controller.Context) (*corev1alpha1.Monit
 		return nil, err
 	}
 	if endpoint != nil {
-		sources.Metrics = []corev1alpha1.MetricsEndpoint{*endpoint}
+		sources.Metrics = []oecorev1.MetricsEndpoint{*endpoint}
 	}
 	return sources, nil
 }
@@ -64,7 +64,7 @@ func (p *Provider) MonitoringSources(c *controller.Context) (*corev1alpha1.Monit
 // and prefill workload pods, once the LLMInferenceService exists. KServe
 // serves it over plain http unless enableLLMInferenceServiceTLS is set in
 // its ingress config, which the chart does not set.
-func llmMetricsEndpoint(c *controller.Context) (*corev1alpha1.MetricsEndpoint, error) {
+func llmMetricsEndpoint(c *controller.Context) (*oecorev1.MetricsEndpoint, error) {
 	var topo llm.LlmTopologyParameters
 	c.TryDecodeTopologyParameters(&topo)
 	if !topo.MetricsEnabled() {
@@ -79,7 +79,7 @@ func llmMetricsEndpoint(c *controller.Context) (*corev1alpha1.MetricsEndpoint, e
 	}
 	selector := componentPodSelector(c.Name(), common.ComponentLlmEngine)
 	selector[kserveComponentLabel] = kserveWorkloadComponent
-	return &corev1alpha1.MetricsEndpoint{
+	return &oecorev1.MetricsEndpoint{
 		Component:   common.ComponentLlmEngine,
 		PodSelector: selector,
 		Port:        intstr.FromInt32(vllmServingPort),
@@ -93,7 +93,7 @@ func llmMetricsEndpoint(c *controller.Context) (*corev1alpha1.MetricsEndpoint, e
 // the predictor pods (Triton 8002, TorchServe 8082, most others 8080; a custom
 // container gets them from the provider). It is read from a predictor pod, so
 // it is published once one exists.
-func predictorMetricsEndpoint(c *controller.Context) (*corev1alpha1.MetricsEndpoint, error) {
+func predictorMetricsEndpoint(c *controller.Context) (*oecorev1.MetricsEndpoint, error) {
 	var topo predictor.PredictorTopologyParameters
 	c.TryDecodeTopologyParameters(&topo)
 	if !topo.MetricsEnabled() {
@@ -109,7 +109,7 @@ func predictorMetricsEndpoint(c *controller.Context) (*corev1alpha1.MetricsEndpo
 		if !ok {
 			continue
 		}
-		return &corev1alpha1.MetricsEndpoint{
+		return &oecorev1.MetricsEndpoint{
 			Component:   common.ComponentPredictor,
 			PodSelector: selector,
 			Port:        intstr.FromInt32(port),

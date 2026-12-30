@@ -116,7 +116,7 @@ lifecycle, see [Installation and operations](docs/installation.md).
 ## Examples
 
 ```yaml
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: llama-31-8b

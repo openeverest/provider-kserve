@@ -16,7 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	kservev1alpha2 "github.com/kserve/kserve/pkg/apis/serving/v1alpha2"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-kserve/internal/common"
 )
@@ -86,13 +86,13 @@ func (p *Provider) Sync(c *controller.Context) error {
 	l := log.FromContext(c.Context())
 	l.Info("Syncing instance", "name", c.Name())
 
-	switch c.Instance().GetTopologyType() {
+	switch topologyType(c.Instance()) {
 	case common.TopologyLLM:
 		return p.syncLLM(c)
 	case common.TopologyPredictor:
 		return p.syncPredictor(c)
 	default:
-		return fmt.Errorf("unsupported topology %q", c.Instance().GetTopologyType())
+		return fmt.Errorf("unsupported topology %q", topologyType(c.Instance()))
 	}
 }
 
@@ -101,13 +101,13 @@ func (p *Provider) Status(c *controller.Context) (controller.Status, error) {
 	l := log.FromContext(c.Context())
 	l.Info("Computing status", "name", c.Name())
 
-	switch c.Instance().GetTopologyType() {
+	switch topologyType(c.Instance()) {
 	case common.TopologyLLM:
 		return p.statusLLM(c)
 	case common.TopologyPredictor:
 		return p.statusPredictor(c)
 	default:
-		msg := fmt.Sprintf("unsupported topology %q", c.Instance().GetTopologyType())
+		msg := fmt.Sprintf("unsupported topology %q", topologyType(c.Instance()))
 		return controller.Progressing(msg).WithTerminalProblem("UnsupportedTopology", msg), nil
 	}
 }
@@ -118,7 +118,7 @@ func (p *Provider) Cleanup(c *controller.Context) error {
 	l := log.FromContext(c.Context())
 	l.Info("Cleaning up instance", "name", c.Name())
 
-	switch c.Instance().GetTopologyType() {
+	switch topologyType(c.Instance()) {
 	case common.TopologyLLM:
 		if err := c.Delete(&kservev1alpha2.LLMInferenceService{ObjectMeta: c.ObjectMeta(c.Name())}); err != nil {
 			return err

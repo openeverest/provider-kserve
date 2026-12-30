@@ -1,4 +1,4 @@
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: gw-quota
@@ -9,7 +9,7 @@ status:
   (conditions[?type == 'ConnectionDetailsReady']):
     - status: "True"
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: gw-open
@@ -20,7 +20,7 @@ status:
   (conditions[?type == 'ConnectionDetailsReady']):
     - status: "True"
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: gw-slow
