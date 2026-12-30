@@ -17,6 +17,10 @@ env:
   # keep it an exact version.
   OPENEVEREST_VERSION: 2.0.0-alpha.2
   CERT_MANAGER_VERSION: v1.16.2
+  # Core runs in a namespace that is neither openeverest-system nor
+  # everest-system, and the provider in another one, so the candidate
+  # chart's preflight proves it finds core through its CRDs alone.
+  OPENEVEREST_NAMESPACE: oe-core-upgrade-test
 
 jobs:
   upgrade:
@@ -55,17 +59,15 @@ jobs:
             --set crds.enabled=true \
             --wait --timeout 10m
           helm upgrade --install everest openeverest/openeverest \
-            --namespace everest-system --create-namespace \
+            --namespace "${OPENEVEREST_NAMESPACE}" --create-namespace \
             --version "${OPENEVEREST_VERSION}" --devel \
             --set server.initialAdminPassword=admin \
             --set telemetry=false \
             --set upgrade.preflightChecks=false \
             --set kube-state-metrics.enabled=false \
             --wait --timeout 15m
-          kubectl rollout status deployment/everest-controller \
-            -n everest-system --timeout=5m
-          kubectl rollout status deployment/everest-server \
-            -n everest-system --timeout=5m
+          kubectl wait deployment --all --for=condition=Available \
+            -n "${OPENEVEREST_NAMESPACE}" --timeout=5m
 
       - name: Build and import candidate provider image
         run: |
@@ -90,6 +92,7 @@ jobs:
           for pod in $(kubectl get pods -n provider-kserve-upgrade-test -o name 2>/dev/null | grep probe); do
             kubectl logs "$pod" -n provider-kserve-upgrade-test --tail=100 || true
           done
+          kubectl get deployments -n "${OPENEVEREST_NAMESPACE}" -o wide || true
           helm list -A -a || true
 
       - name: Cleanup

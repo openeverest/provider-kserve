@@ -90,8 +90,8 @@ func TestCheckWarnsAboutUntestedVersions(t *testing.T) {
 	options := managedOptions()
 	options.AIGatewayEnabled = true
 	cl := fakeClient(t,
-		crd("providers.core.openeverest.io", "platform"),
-		crd("instances.core.openeverest.io", "platform"),
+		coreCRD("providers.core.openeverest.io", "2.0.0-alpha.9"),
+		coreCRD("instances.core.openeverest.io", "2.0.0-alpha.9"),
 		crd("certificates.cert-manager.io", "platform"),
 		crd("certificaterequests.cert-manager.io", "platform"),
 		crd("gateways.gateway.networking.k8s.io", "platform"),
@@ -101,7 +101,6 @@ func TestCheckWarnsAboutUntestedVersions(t *testing.T) {
 		crd("securitypolicies.gateway.envoyproxy.io", "platform"),
 		crd("aigatewayroutes.aigateway.envoyproxy.io", "platform"),
 		crd("aiservicebackends.aigateway.envoyproxy.io", "platform"),
-		deployment("everest-system", "everest-controller", "ghcr.io/openeverest/openeverest:2.0.0-alpha.9"),
 		deployment("cert-manager", "cert-manager", "quay.io/jetstack/cert-manager-controller:v1.22.0"),
 		deployment("envoy", "envoy-gateway", "docker.io/envoyproxy/gateway:v1.9.9"),
 		deployment("envoy", "ai-gateway-controller", "docker.io/envoyproxy/ai-gateway-controller:v1.2.9"),
@@ -113,7 +112,7 @@ func TestCheckWarnsAboutUntestedVersions(t *testing.T) {
 	assertNoErrors(t, issues)
 	for _, want := range []string{
 		"Kubernetes 1.37 is newer than the latest tested version 1.36",
-		"OpenEverest is not the tested version",
+		"OpenEverest 2.0.0-alpha.9 is not the tested version v2.0.0-alpha.1",
 		"cert-manager Deployment cert-manager/cert-manager is not the tested version",
 		"Deployment envoy/envoy-gateway is not the tested version",
 		"Deployment envoy/ai-gateway-controller is not the tested version",
@@ -221,13 +220,100 @@ func TestSharedObjectsHookDoesNotCompeteWithKServeSSA(t *testing.T) {
 	}
 }
 
+func TestCheckOpenEverest(t *testing.T) {
+	cases := []struct {
+		name    string
+		objects []client.Object
+		// wantError and wantWarning are substrings of an expected issue;
+		// empty means no OpenEverest issue of that severity.
+		wantError   string
+		wantWarning string
+	}{
+		{
+			name:      "missing CRDs",
+			wantError: "required OpenEverest CRD providers.core.openeverest.io is missing",
+		},
+		{
+			name: "missing instances CRD",
+			objects: []client.Object{
+				coreCRD("providers.core.openeverest.io", "2.0.0-alpha.1"),
+			},
+			wantError: "required OpenEverest CRD instances.core.openeverest.io is missing",
+		},
+		{
+			name: "missing version label",
+			objects: []client.Object{
+				coreCRD("providers.core.openeverest.io", ""),
+				coreCRD("instances.core.openeverest.io", ""),
+			},
+			// Core's raw CRD manifests have no label: applied without the
+			// chart, core still works, so the release is only unknown.
+			wantWarning: "OpenEverest release is unknown: CRD providers.core.openeverest.io has no openeverest.io/version label",
+		},
+		{
+			name: "version mismatch",
+			objects: []client.Object{
+				coreCRD("providers.core.openeverest.io", "2.0.0-rc.1"),
+				coreCRD("instances.core.openeverest.io", "2.0.0-rc.1"),
+			},
+			wantWarning: "OpenEverest 2.0.0-rc.1 is not the tested version v2.0.0-alpha.1",
+		},
+		{
+			// Core renamed its Deployments and runs outside everest-system:
+			// only the CRDs matter.
+			name: "renamed core in another namespace",
+			objects: []client.Object{
+				coreCRD("providers.core.openeverest.io", "2.0.0-alpha.1"),
+				coreCRD("instances.core.openeverest.io", "2.0.0-alpha.1"),
+				deployment("platform", "openeverest-controller", "registry.example.com/oe/controller@sha256:0123"),
+				deployment("platform", "openeverest-server", "registry.example.com/oe/server@sha256:4567"),
+			},
+		},
+		{
+			name: "no core Deployments at all",
+			objects: []client.Object{
+				coreCRD("providers.core.openeverest.io", "2.0.0-alpha.1"),
+				coreCRD("instances.core.openeverest.io", "2.0.0-alpha.1"),
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env, err := readEnvironment(context.Background(), fakeClient(t, tc.objects...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			issues := checkOpenEverest(env, testMatrix())
+			var errs, warnings []Issue
+			for _, issue := range issues {
+				if issue.Severity == Error {
+					errs = append(errs, issue)
+				} else {
+					warnings = append(warnings, issue)
+				}
+			}
+			if tc.wantError == "" {
+				assertNoErrors(t, errs)
+			} else {
+				assertError(t, errs, tc.wantError)
+			}
+			if tc.wantWarning == "" {
+				if len(warnings) > 0 {
+					t.Fatalf("unexpected warnings: %#v", warnings)
+				}
+			} else {
+				assertIssue(t, warnings, tc.wantWarning)
+			}
+		})
+	}
+}
+
 func requiredPrerequisites() []client.Object {
 	return []client.Object{
-		crd("providers.core.openeverest.io", "platform"),
-		crd("instances.core.openeverest.io", "platform"),
+		coreCRD("providers.core.openeverest.io", "2.0.0-alpha.1"),
+		coreCRD("instances.core.openeverest.io", "2.0.0-alpha.1"),
 		crd("certificates.cert-manager.io", "platform"),
 		crd("certificaterequests.cert-manager.io", "platform"),
-		deployment("everest-system", "everest-controller", "ghcr.io/openeverest/openeverest-dev:2.0.0-alpha.1"),
 		deployment("cert-manager", "cert-manager", "quay.io/jetstack/cert-manager-controller:v1.16.2"),
 	}
 }
@@ -244,6 +330,15 @@ func crd(name, manager string) *unstructured.Unstructured {
 		FieldsType: "FieldsV1",
 		FieldsV1:   metav1.NewFieldsV1(`{"f:metadata":{}}`),
 	}})
+	return object
+}
+
+// coreCRD is a CRD as core's chart installs it, labelled with the release.
+func coreCRD(name, release string) *unstructured.Unstructured {
+	object := crd(name, "helm")
+	if release != "" {
+		object.SetLabels(map[string]string{"openeverest.io/version": release})
+	}
 	return object
 }
 

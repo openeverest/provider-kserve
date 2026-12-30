@@ -55,7 +55,7 @@ openeverest_helm_repo = os.getenv(
 openeverest_crd_branch = os.getenv('OPENEVEREST_BRANCH', 'v2.0.0-alpha.2')
 
 # Namespaces.
-everest_namespace = os.getenv('EVEREST_NAMESPACE', 'everest-system')
+everest_namespace = os.getenv('OPENEVEREST_NAMESPACE', 'openeverest-system')
 # The provider bundles the KServe controllers and the KServe runtime configs
 # (LLMInferenceServiceConfig presets + ClusterServingRuntimes). The presets are
 # rendered into the release namespace by the provider chart, and the llmisvc

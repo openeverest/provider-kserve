@@ -271,7 +271,7 @@ jobs:
           \`\`\`bash
           helm install provider-kserve \\
             oci://${REGISTRY}/${{ github.repository_owner }}/charts/provider-kserve \\
-            --version ${VERSION} -n everest-system
+            --version ${VERSION} -n openeverest-system
           \`\`\`
           EOF
 

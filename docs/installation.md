@@ -38,12 +38,17 @@ objects once the controllers serve their webhooks, so the cluster needs egress t
 (see [KServe CRDs](#kserve-crds)).
 
 Before any install or upgrade hook mutates the cluster, a read-only preflight
-Job validates the Kubernetes version, OpenEverest APIs/images, KServe
-CRD/controller ownership, cert-manager, and enabled Envoy/LWS dependencies
+Job validates the Kubernetes version, the OpenEverest CRDs and the release in
+their `openeverest.io/version` label (in whatever namespace OpenEverest runs),
+KServe CRD/controller ownership, cert-manager, and enabled Envoy/LWS dependencies
 against the [compatibility matrix](compatibility.md). It also checks every
 existing `Instance` against the target generated Provider spec. A missing or
 conflicting dependency aborts Helm before the KServe CRD hook runs; a version
-that was not tested with this release is only a warning. When Helm reports
+that was not tested with this release is only a warning. So is an unknown
+OpenEverest release: only the `openeverest-crds` chart sets the
+`openeverest.io/version` label, so CRDs applied from core's manifests with
+`kubectl` or GitOps have none, and the preflight then warns that it cannot tell
+which release is installed. When Helm reports
 `job provider-kserve-preflight failed`, the reason is in the Job's log:
 
 ```bash
