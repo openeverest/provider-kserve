@@ -161,7 +161,7 @@ if install_openeverest:
     # helm_resource port_forwards often miss the everest Service; kubectl PF is reliable.
     local_resource(
         'everest-ui',
-        serve_cmd='kubectl port-forward svc/everest -n {0} 8080:8080'.format(
+        serve_cmd='kubectl port-forward svc/openeverest-server -n {0} 8080:8080'.format(
             everest_namespace),
         resource_deps=['openeverest'],
         links=[link('http://localhost:8080', 'Everest UI (admin / admin)')],

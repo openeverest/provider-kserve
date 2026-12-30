@@ -59,8 +59,14 @@ jobs:
             oci://ghcr.io/openeverest/charts/provider-kserve \
             ${VERSION:+--version "$VERSION"} \
             | yq -e '.annotations."openeverest.io/contract-version"')"
+          # Core releases up to 2.0.0-alpha.2 are in the helm-charts
+          # repository; later ones are only in the openeverest.io one.
+          case "$openeverest_version" in
+            2.0.0-alpha.* | 2.0.0-dev.*) core_repo=https://openeverest.github.io/helm-charts/ ;;
+            *) core_repo=https://openeverest.io/openeverest ;;
+          esac
           helm repo add jetstack https://charts.jetstack.io
-          helm repo add openeverest https://openeverest.io/openeverest
+          helm repo add openeverest "$core_repo"
           helm repo update
           helm install cert-manager jetstack/cert-manager \
             --namespace cert-manager --create-namespace \
