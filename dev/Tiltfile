@@ -52,7 +52,7 @@ openeverest_helm_repo = os.getenv(
 
 # OpenEverest git ref the core CRDs are refreshed from. Pinned to the tag of the
 # core release above so the CRDs match the provider-runtime in go.mod.
-openeverest_crd_branch = os.getenv('OPENEVEREST_BRANCH', 'v2.0.0-alpha.2')
+openeverest_crd_branch = os.getenv('OPENEVEREST_BRANCH', 'v2.0.0-rc.1')
 
 # Namespaces.
 everest_namespace = os.getenv('OPENEVEREST_NAMESPACE', 'openeverest-system')
@@ -170,7 +170,7 @@ if install_openeverest:
 
     # Upgrade OpenEverest CRDs after core install. Helm never upgrades CRDs on
     # an existing release, so re-apply them from the pinned git ref.
-    openeverest_crd_base = 'https://raw.githubusercontent.com/openeverest/openeverest/{0}/config/crd/bases'.format(
+    openeverest_crd_base = 'https://raw.githubusercontent.com/openeverest/openeverest/{0}/api/crds'.format(
         openeverest_crd_branch)
     openeverest_crd_files = [
         'core.openeverest.io_providers.yaml',
